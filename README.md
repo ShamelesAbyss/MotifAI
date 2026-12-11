@@ -1,245 +1,253 @@
-# 🌀 MotifAI v7.3.0
+<div align="center">
 
-**An autonomous, local-AI symphonic song architect built on Rust and Strudel.**
+<img src="assets/brand/motifai-hero.svg" alt="MOTIFAI — Compose beyond the template. From musical intent to executable sound." width="100%"/>
 
-MotifAI bridges locally installed Ollama text-generation models—including compatible Qwen, DeepSeek, GLM, Nemotron, Devstral, and Mistral variants—with the Strudel.cc live-coding music environment.
+# MotifAI
 
-As of v7.3.0, MotifAI combines:
+**A local-AI composition forge for executable music.**
 
-- A work-mode-aware Composition Orchestrator.
-- The 65-architecture Master Composition & Performance Palette.
-- Recipe-based request compilation with task-aware inference profiles and live NDJSON token streaming.
-- Evidence-ranked Engram Planner with finding-specific feedback, memory selection visibility, and repeated runtime-failure retrieval.
-- A two-stage verification loop: Conservative Lexical Preflight followed by Embedded Strudel REPL Runtime Evaluation.
+[![Source](https://img.shields.io/badge/source-v7.3.0-a88aff?style=flat-square)](Cargo.toml)
+[![Release](https://img.shields.io/github/v/release/ShamelesAbyss/MotifAI?style=flat-square&color=64e3f5&label=published%20release)](https://github.com/ShamelesAbyss/MotifAI/releases)
+[![Rust](https://img.shields.io/badge/Rust-native-ffb86b?style=flat-square&logo=rust&logoColor=white)](Cargo.toml)
+[![Ollama](https://img.shields.io/badge/inference-Ollama-a88aff?style=flat-square)](https://ollama.com/)
+[![Strudel](https://img.shields.io/badge/runtime-Strudel%201.3.0-64e3f5?style=flat-square)](https://strudel.cc/)
+[![MIT](https://img.shields.io/badge/license-MIT-ffb86b?style=flat-square)](LICENSE)
 
-Describe your musical vision and style DNA, and MotifAI autonomously structures, codes, validates, and arranges an executable Strudel JavaScript composition in real time. You control the creative steering: use **Smart Auto**, switch to **Free-Form** for zero blueprint injection, or opt in to **Golden Scorebook** tracks and **Empirical Memory Advisory** whenever you choose[cite: 3, 6, 7, 10].
+[Launch](#get-motifai) · [Studio](#the-visual-studio) · [Palette](#master-composition--performance-palette) · [Engram](#engram--sonic-intelligence) · [Controls](#controls) · [Engineering](#architecture)
 
-## 🖼️ Screenshots
+</div>
 
-### Embedded Visual Studio
+**Describe a musical world. Shape it through code. Hear what survives.**
 
-![MotifAI's embedded Visual Studio showing runtime status, live controls, and Strudel code (v7.0.0)](assets/screenshots/motifai-studio-live-controls.png)
+MotifAI turns a musical brief and style DNA into executable Strudel JavaScript using compatible text-generation models served by local Ollama. Its Rust terminal orchestrator compiles context-aware requests, streams candidate scores, checks source structure, coordinates browser runtime evaluation and supports subsequent edits and evolution. The human composer remains the final authority on what sounds good.
 
-*Runtime evaluation status, theme controls, wired sliders, and the active score in the embedded Studio (v7.0.0).*
+This is not an audio diffusion model, a DAW replacement or a service that trains its own LLM. MotifAI produces editable live-coding scores; Strudel provides the musical runtime.
 
-![Wide view of MotifAI's embedded Studio with a multi-section Strudel composition (v7.0.0)](assets/screenshots/motifai-studio-wide-code-view.png)
+> **Version scope:** the checked-in package and application are v7.3.0 (Engram Feedback and Visibility). The latest published GitHub release at this audit is v7.2.0. Clone `main` for v7.3.0 source. No compiled executables are attached to that published release.
 
-*A wide editor view showing the evolving multi-section arrangement and interactive controls (v7.0.0).*
+*Brand illustrations are conceptual artwork, not recorded sound or benchmark telemetry.*
 
-### Terminal composition workflow
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-![MotifAI terminal UI with musical vision, style DNA, and a streaming Strudel score (v6.11.0)](assets/screenshots/motifai-terminal-composition-session.png)
+## Get MotifAI
 
-*The terminal workflow combines the musical brief, style direction, and live generation output (v6.11.0).*
+Install [Rust](https://rustup.rs/) and [Ollama](https://ollama.com/download), and ensure Ollama is running. A browser is needed for the embedded Studio; the pinned Strudel REPL loads from a CDN.
 
----
+```sh
+ollama pull qwen2.5-coder:14b
+git clone https://github.com/ShamelesAbyss/MotifAI.git
+cd MotifAI
+cargo run --release
+```
 
-## ✨ Core Features
+If Ollama is not already running, start it with `ollama serve` in a separate terminal. Run from the cloned project so the bundled rulebook and knowledge assets remain available. A stable Rust toolchain is required; release archives currently provide source, not packaged binaries.
 
-### 🎨 Master Composition & Performance Palette · `Ctrl+P`
+The default model is `qwen2.5-coder:14b`. Choose compatible discovered text-generation models with `Ctrl+M`; embedding-only models are excluded. Smaller models may be preferable on memory-constrained machines. Model size alone does not predict VRAM usage or output quality.
 
-Browse and select from **65 composition architectures** spanning small, medium, extended, and concert scales, **31 instrument role palettes**, **13 production palettes**, and **11 visual telemetry families**.
+### First composition
 
-Choose one of three modes:
+1. Enter your musical vision in pane 1, for example: *A slow cinematic ambient piece with a recurring four-note motif, evolving pads, a sparse pulse and an intimate ending.*
+2. Use pane 2 for genre, sound palette, production direction or an optional public reference URL.
+3. Press `Ctrl+G` or `F5`. Watch the streamed Strudel code in pane 3.
+4. Open the local Studio with `Ctrl+L`, then press `Ctrl+Enter` in the browser to audition.
+5. Refine the brief and press `Ctrl+E` to evolve or edit the active score. Save with `Ctrl+S`.
 
-- **Smart Auto:** Matches one flexible architecture seed to each request.
-- **Free-Form (OFF):** Uses zero blueprint or palette injection.
-- **Pinned Blueprint:** Locks a specific architecture through `Ctrl+P` or by writing `blueprint:` in your prompt.
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-### 🎼 Work-Mode-Aware Orchestration
+## The Visual Studio
 
-MotifAI automatically classifies each request into one of four work modes: **New Composition**, **Targeted Edit**, **Composition Evolution**, or **Technical Repair**. Narrow edit requests preserve unrelated working stems, while evolution passes inspect existing stem roles and develop the arrangement without freezing section maps.
+The embedded browser workspace runs at [127.0.0.1:7777/studio](http://127.0.0.1:7777/studio), with an editable score, interactive sliders, visualizers, theme controls and runtime status. It loads the pinned `@strudel/repl@1.3.0` package. The screenshots below are existing repository captures, retained with their original version labels.
 
-### ⚡ Ollama-Metadata-Aware Inference Profiles & Live Streaming
+<p align="center"><img src="assets/screenshots/motifai-studio-live-controls.png" alt="MotifAI v7.0.0 embedded Visual Studio, runtime status, live controls and Strudel score" width="100%"/></p>
 
-MotifAI discovers Ollama text-generation models and excludes embedding-only models from `Ctrl+M`. It uses reported model capabilities, context length, and parameter count to select a task-aware profile; parameter count is only a size hint and does not predict exact VRAM use. Context and output limits can be overridden with `MOTIFAI_NUM_CTX` and `MOTIFAI_NUM_PREDICT`, subject to the selected model's reported context limit.
+*Embedded Visual Studio · v7.0.0.*
 
-Tokens stream live over NDJSON with throughput telemetry. The request compiler distinguishes new compositions, targeted edits, evolutions, and compact repairs, and reports the effective work mode, profile, context, output cap, and thinking policy in diagnostics. Ollama prompt-token counts are logged alongside the conservative local estimate when the server provides them.
+<p align="center"><img src="assets/screenshots/motifai-studio-wide-code-view.png" alt="MotifAI v7.0.0 wide Studio editor with a multi-section Strudel composition" width="100%"/></p>
 
-### 🔬 Two-Stage Verification & Stateful Surgical Repair
+*Wide score editor · v7.0.0.*
 
-Every candidate score must first pass **Conservative Lexical Preflight**, which checks balanced delimiters, mini-notation brackets, tempo presence, wired sliders, and active musical stems. It also repairs standalone `@number` filter strings, such as `.lpf("@200")` into `.lpf(200)`, without rewriting your melodies.
+<details>
+<summary>Terminal composition workflow (v6.11.0 capture)</summary>
 
-Candidates that pass preflight are evaluated inside the pinned `@strudel/repl@1.3.0` browser runtime when it is available. A missing or unavailable runtime is reported as **unverified**, never as a successful evaluation. Failed preflight/runtime checks can enter a bounded repair flow; compact repair uses a lower-temperature policy and preserves the failed candidate for diagnosis.
+<img src="assets/screenshots/motifai-terminal-composition-session.png" alt="Terminal UI displaying Musical Vision, Style DNA and a streaming Strudel score" width="100%"/>
 
-### 📀 Opt-In Golden Scorebook · `Ctrl+B` / `Ctrl+T`
+The terminal remains the control surface: a three-pane workspace for brief, style context and score.
 
-Manage your local `knowledge/golden_tracks` folder through an interactive overlay. Pin up to **two reference tracks** or use weighted stochastic rotation. Golden Tracks are **OFF by default** and are never injected unless you explicitly enable them.
+</details>
 
-### 📚 Strudel Production Intelligence
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-Frequency-weighted, phrase-aware retrieval dynamically pulls up to **three curated Strudel syntax and DSP cards** from `knowledge/strudel_production_library.json`, based on your vision, style DNA, and any active compiler/runtime errors.
+## Master Composition & Performance Palette
 
-### 🗄️ Conditional Empirical Memory · `Ctrl+A` / `Ctrl+K` / `Ctrl+Y` / `Ctrl+N`
+<img src="assets/brand/motifai-palette.svg" alt="65 composition architectures, 31 instrument role palettes, 13 production palettes and 11 visual telemetry families" width="100%"/>
 
-MotifAI records AST and runtime outcomes alongside explicit **Like** (`Ctrl+Y`) and **Revise** (`Ctrl+N`) signals. Prompt injection stays **OFF by default** until you turn Memory Advisory on with `Ctrl+A`.
+The checked-in [composition archive](knowledge/composition_blueprints.json) contains 65 flexible musical architecture seeds, supported by instrument, production and visual palettes. It provides guidance, not prerecorded music or mandatory arrangements.
 
-### 🧠 Engram Planner · evidence-ranked memory for v7.3.0
+| Mode | Behavior |
+|---|---|
+| **Smart Auto** | Selects a relevant flexible blueprint when the request warrants it; falls back to free-form if no suitable match exists. |
+| **Free-Form** | Disables blueprint/palette injection; normal technical rules and any separately enabled references remain applicable. |
+| **Pinned Blueprint** | Select a particular architecture with `Ctrl+P` or an inline `blueprint:` request. |
 
-**v7.3.0 update:** Engram now closes the feedback loop. `Ctrl+K` shows the latest eligible/relevant/selected findings, their estimated token costs, and whether the prompt compiler included or trimmed them. Users can rate an individual provenance-backed musical finding without treating a whole-track rating as approval of every detected feature. Repeated embedded Strudel runtime failures are stored against their diagnostics and become retrievable after the evidence threshold is met. Advisory injection remains opt-in.
+[Browse the complete Master Palette index](knowledge/MASTER_PALETTE_INDEX.md).
 
-`src/engram_planner.rs` separates memory retrieval from memory persistence. `SonicIntelligence` remains the source of durable experiments, findings, and feedback; the Engram Planner is a pure request-time planner that reads those records and chooses a small, auditable subset for one generation. It adds no tokenizer dependency, does not change the memory JSON schema, and does not save model chain-of-thought.
+### Four creative work modes
 
-Memory must pass an evidence gate before it can enter a prompt:
+| Mode | Intent |
+|---|---|
+| New Composition | Build a new arrangement from the brief. |
+| Targeted Edit | Make the requested localized changes while preserving unrelated working material. |
+| Composition Evolution | Develop the motifs, structure, rhythm, harmony or timbre of the current piece. |
+| Technical Repair | Focus on the confirmed defect using a compact corrective request. |
 
-- A preference finding must have provenance, be non-heuristic and non-descriptive, and have at least two explicit user signals with a decisive approval rate (at least 75% approval or at most 25%).
-- A technical warning must be a non-heuristic AST or embedded-runtime diagnostic with at least two recorded technical failures.
-- Heuristic-only findings, missing provenance, single observations, mixed preference evidence, and descriptive counts are excluded.
+These modes guide the local model; they do not guarantee every generated edit will preserve every musical detail.
 
-Eligible findings are ranked using term overlap with the current vision and style, confidence, epistemic status, evidence strength and consistency, and recency. Evidence loses weight with a 180-day half-life. The planner uses the user's current direction as its search query; it omits the full existing score so identifiers and code text do not overwhelm the request. Tie-breaking is deterministic. Selection is capped at eight notes and four per memory category, with each note limited to 240 characters.
+### Production intelligence and references
 
-The memory block receives a bounded share of the selected model's reported context window: 1.5%, with a 192-token floor and a 512-token ceiling. The estimate reuses MotifAI's conservative character-based fallback because Ollama model families do not share one tokenizer. It is explicitly an estimate, not a DeepSeek tokenizer applied to unrelated models. When Ollama reports `prompt_eval_count`, `forge_debug.log` records it beside the full-prompt estimate and the actual-to-estimated ratio so behavior can be compared across installed models.
+The curated [Strudel production library](knowledge/strudel_production_library.json) contains 31 technique cards. Retrieval can select up to three relevant cards based on musical intent and current technical errors. The [rulebook](strudel_rules.md) supplies required technical context.
 
-`ENGRAM_MEMORY_PLAN` diagnostics report the model, budget, eligible and relevant counts, selected finding IDs, relevance hits, and scores; they do not write memory statements to the log. The prompt labels retrieved notes as untrusted evidence, not instructions, and the normal recipe sanitizer still processes the advisory before sending it to Ollama. Memory injection remains opt-in through `Ctrl+A`. If no supported finding matches the current request, the planner reports that no relevant evidence is available. If relevant evidence exceeds the memory budget, it reports that separately and injects none of it.
+Golden Scorebook is separate: add your own reference scores to `knowledge/golden_tracks/` (create the folder if needed). Use `Ctrl+B` to browse, pin up to two tracks, or use weighted rotation. Golden Track injection is **off by default**; pinning a track enables it. Use references you have the right to use.
 
-Use `Ctrl+K` to open **Engram Memory Review**. It shows the most recent plan's eligible, relevant, and selected counts, the selected notes and their estimated token costs, and whether the request compiler included the notes or trimmed them to fit. The planner can produce this local preview while injection is OFF; the advisory is sent to Ollama only while `Ctrl+A` is ON. In the review, use Up/Down to choose a provenance-backed, non-heuristic musical or experiential finding from the active composition, then `Y` or `N` to record feedback against that finding alone. These keys do not rate the whole composition; `Ctrl+Y` and `Ctrl+N` remain whole-composition feedback. When generation exhausts its repair budget on an embedded runtime failure, MotifAI stores the failed experiment and attaches the technical failure to its runtime diagnostic so repeated failures can later be retrieved by Engram.
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-### 🕰️ Session Time Machine & Non-Destructive Exports
+## From intent to audition
 
-Step backward with `Ctrl+Z` and forward with `Ctrl+U` through generated and evolved scores. Cancel an in-flight generation safely with `Esc`. Use `Ctrl+S` to save both `masterpiece.strudel.js` and timestamped backups in `exports/`.
+<img src="assets/brand/motifai-pipeline.svg" alt="Musical brief, recipe compilation, Ollama generation, lexical preflight, embedded REPL and audition; bounded repairs and opt-in feedback" width="100%"/>
 
-### 🔒 Hardened Local Studio & Safe Web Reference Scraping
+The recipe compiler selects task-aware inference profiles from Ollama model metadata, slices the rulebook, sanitizes untrusted context and budgets the complete request. It trims optional context and reports an actionable error if required material cannot fit. NDJSON streaming exposes generation throughput. Reported Ollama prompt-token counts are logged alongside conservative local token estimates when available.
 
-MotifAI serves the local Visual Studio at `127.0.0.1:7777` using Base64-only editor hydration to prevent HTML comment injection, token-verified runtime reports, and client heartbeat tracking.
+The candidate is extracted and checked, then can be evaluated in the browser runtime. Confirmed failures can enter a bounded repair loop (up to five generation attempts) using the error and failed candidate rather than blindly rebuilding the entire composition.
 
-Pasted HTTP(S) reference URLs are streamed with a **256 KB cap**, stripped of script/style tags, blocked from private/loopback networks, and isolated as untrusted reference data. Each redirect destination is checked, DNS results are checked and pinned for that request, and redirect count is bounded.
+<img src="assets/brand/motifai-evidence.svg" alt="Static preflight, runtime evaluation, and human audition are distinct evidence stages" width="100%"/>
 
----
+| Stage | What it establishes |
+|---|---|
+| **Lexical preflight** | Source checks include delimiters, mini-notation, tempo, wired sliders and active stems. Despite its compatibility name, `strudel_ast.rs` is not a full JavaScript AST parser. |
+| **Embedded runtime** | The pinned REPL reports whether `setCode()` and `evaluate()` succeed. Missing or unavailable runtime remains unverified. |
+| **Human audition** | Press `Ctrl+Enter` and listen; use explicit feedback to record preferences. Evaluation alone does not establish audible output or musical quality. |
 
-## 🛠️ Prerequisites & Installation
+Preflight can apply narrow deterministic repairs, such as normalizing standalone weighted filter cutoffs and string-labeled slider syntax. It is not a co-composer and does not automatically rewrite melodies.
 
-You need **Rust** and **Ollama** installed to run MotifAI.
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-### Step 1: Install Ollama
+## Engram & Sonic Intelligence
 
-**Windows:** Download and install Ollama from [ollama.com/download/windows](https://ollama.com/download/windows).
+**Memory is evidence, not instruction.**
 
-**Linux:** Run the official install script in your terminal:
+Sonic Intelligence stores composition observations, diagnostics and explicit feedback in local `motif_memory.json`. Engram is a separate, pure request-time planner that decides which supported findings are relevant enough to include in one request. It does not train model weights or store model chain-of-thought.
 
-`curl -fsSL https://ollama.com/install.sh | sh`
+| Gate | Requirement |
+|---|---|
+| Musical preference | Provenance, non-heuristic and non-descriptive finding, at least two explicit signals, approval rate ≥75% or ≤25%. |
+| Technical warning | Non-heuristic AST or runtime diagnostic with at least two recorded failures. |
+| Relevance | Match the current musical vision/style; exclude the full existing score from the search query. |
+| Budget | Maximum eight notes, four per category, 240 characters each; 1.5% of context bounded to 192–512 estimated tokens. |
+| Ranking | Relevance, confidence, evidence consistency, epistemic status and recency (180-day half-life); deterministic tie-breaking. |
 
-#### Recommended environment settings: keep-alive & context
+### v7.3.0: close the feedback loop
 
-MotifAI v7.3.0 chooses a base context/output profile by task and reported model metadata, then clamps context to the model's reported limit where available. The recipe compiler estimates the complete system-plus-user request conservatively, trims optional references in order, and stops with an actionable error if the mandatory brief, rules, and existing score still exceed the effective input/output budget. `strudel_rules.md` is resolved from the project directory; set `MOTIFAI_STRUDEL_RULES` to an alternate rulebook path if needed. If the required rules cannot be read, generation stops visibly.
+Open **Engram Memory Review** with `Ctrl+K` to inspect eligible, relevant and selected findings, estimated token costs, and whether the compiler included or trimmed the advisory. Use Up/Down then `Y` or `N` to rate an eligible individual finding. Whole-score `Ctrl+Y` and `Ctrl+N` are separate feedback actions.
 
-- **14B models:** 32,768 tokens.
-- **24B–32B models:** 16,384–24,576 tokens.
+Memory Advisory starts **OFF**; `Ctrl+A` explicitly enables injection. The planner may produce a local preview while injection remains disabled. Repeated runtime failures are retained with their diagnostics, becoming retrievable once the evidence threshold is met.
 
-These are policy defaults. Actual memory use and performance depend on model quantization, Ollama version, runtime offload behavior, and available GPU/system memory.
+See [Engram and runtime engineering notes](docs/ARCHITECTURE.md) and the [detailed operator reference](docs/OPERATOR.md).
 
-To keep models warm in memory between runs on Windows:
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-1. Press `Win + R`, type `sysdm.cpl`, press Enter, and select **Environment Variables**.
-2. Add a User variable named `OLLAMA_KEEP_ALIVE` with the value `-1` or `20m`.
-3. Fully quit Ollama from the Windows system tray, then relaunch it.
+## Controls
 
-### Step 2: Pull the Recommended AI Model
+| Key | Action |
+|---|---|
+| `Tab` | Cycle the three terminal panes |
+| `Ctrl+G` / `F5` | Compose |
+| `Ctrl+E` | Evolve or edit the active score |
+| `Ctrl+Z` / `Ctrl+U` | Undo / redo score history |
+| `Esc` | Close overlay, cancel generation or exit when idle |
+| `Ctrl+P` | Master Palette overlay |
+| `Ctrl+B` / `Ctrl+T` / `Ctrl+R` | Golden Scorebook / toggle injection / rescan |
+| `Ctrl+A` / `Ctrl+K` | Memory Advisory toggle / Engram Review |
+| `Ctrl+L` | Open embedded local Studio |
+| `Ctrl+O` | Open active score on public Strudel.cc |
+| Arrow keys (score pane) | Scroll score or nudge tempo |
+| `Ctrl+Y` / `Ctrl+N` | Like / revise active composition |
+| `Ctrl+S` | Save score and timestamped archive |
+| `Ctrl+M` | Cycle discovered local models |
+| `Ctrl+Enter` (browser) | Audition in Strudel |
 
-Open a terminal and pull a coding model. **`qwen2.5-coder:14b`** is a useful interactive starting point, while larger models can be selected through `Ctrl+M` when their memory and latency costs fit your system.
+The session history retains up to 32 snapshots. Saving writes `masterpiece.strudel.js` and a generation/timestamp-named score in `exports/`; the archive naming uses second-level timestamps, so multiple saves of the same generation within one second can target the same filename.
 
-- **Recommended interactive default:** `ollama pull qwen2.5-coder:14b`
-- **Optional heavy model:** `ollama pull qwen2.5-coder:32b`
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-### Step 3: Install Rust & Launch MotifAI
+## Configuration
 
-1. Install Rust from [rustup.rs](https://rustup.rs) if you have not already.
-2. Clone the repository:
-   `git clone https://github.com/ShamelesAbyss/MotifAI.git`
-3. Enter the project directory:
-   `cd MotifAI`
-4. Run the verification test suite:
-   `cargo test`
-5. Launch MotifAI:
-   `cargo run --release`
+| Environment variable | Purpose |
+|---|---|
+| `STRUDEL_MODEL` | Preferred startup model; default `qwen2.5-coder:14b` |
+| `MOTIFAI_COMPOSITION_BLUEPRINT` | `auto`, `off`, or a blueprint ID |
+| `MOTIFAI_NUM_CTX` | Context override: 4096–131072, clamped to supported limits |
+| `MOTIFAI_NUM_PREDICT` | Output override: 512–32768 or `-1` |
+| `MOTIFAI_STRUDEL_RULES` | Alternate required rulebook path |
+| `MOTIFAI_STRUDEL_KNOWLEDGE` | Alternate production-knowledge JSON |
+| `MOTIFAI_COMPOSITION_BLUEPRINTS` | Alternate palette archive JSON |
 
----
+Model-dependent context, output caps and thinking policies are resolved per task. The automatic context policy is capped at 32768 and bounded by available model metadata. Token estimates are conservative character-based approximations, not exact model tokenization. Hardware requirements depend on model, quantization, context and offloading.
 
-## ⚙️ Optional Environment Overrides
+### Local-first, not strictly offline
 
-MotifAI works out of the box with zero configuration, but the following environment variables are available for custom setups:
+Inference uses the local Ollama endpoint. The local Studio listens on loopback and uses Base64 editor hydration, candidate-linked token-checked runtime reports and client heartbeat tracking. Optional public web reference fetching applies a 256 KiB body cap, redirect revalidation, public-address checks and DNS pinning. These are defensive measures, not a complete sandbox or security certification.
 
-- **`STRUDEL_MODEL`**: Overrides the initial Ollama model selected at startup. Default: `qwen2.5-coder:14b`.
-- **`MOTIFAI_COMPOSITION_BLUEPRINT`**: Sets the initial Master Palette mode to `auto` (default), `off` (Free-Form), or a specific blueprint ID.
-- **`MOTIFAI_NUM_CTX`**: Overrides the automatic context window size. Valid range: `4096` to `131072`.
-- **`MOTIFAI_NUM_PREDICT`**: Overrides the maximum generated token cap per pass. Use `-1` for unlimited output or a value from `512` to `32768`.
-- **`MOTIFAI_STRUDEL_KNOWLEDGE`**: Points to a custom production-knowledge JSON file. Default: `knowledge/strudel_production_library.json`.
-- **`MOTIFAI_COMPOSITION_BLUEPRINTS`**: Points to a custom blueprint-archive JSON file. Default: `knowledge/composition_blueprints.json`.
+The embedded runtime loads from unpkg, Strudel may request remote assets, and public Strudel.cc opens an external site with the score. Generated JavaScript executes in the browser runtime; review untrusted scores and references. Avoid confidential material if using public playback or optional web sources.
 
----
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-## 🎛️ How to Use the Forge
+## Architecture
 
-When MotifAI launches, it presents a three-pane Terminal User Interface (TUI). Press `Tab` to cycle focus between panes.
+| Module | Responsibility |
+|---|---|
+| [main](src/main.rs) | Terminal UI, Ollama streaming, generation/repair loop, browser bridge, exports |
+| [orchestrator](src/orchestrator.rs) | Work modes, harmonic context and existing-score inspection |
+| [recipe_engine](src/recipe_engine.rs) | Prompt recipes, context budgets, task-aware sampling and rulebook slices |
+| [composition_blueprints](src/composition_blueprints.rs) | Curated architecture selection and palette retrieval |
+| [strudel_knowledge](src/strudel_knowledge.rs) | Curated syntax/DSP library validation and retrieval |
+| [strudel_ast](src/strudel_ast.rs) | Conservative source extraction, healing and lexical preflight |
+| [sonic_intelligence](src/sonic_intelligence.rs) | Durable experiment outcomes, provenance and feedback |
+| [engram_planner](src/engram_planner.rs) / [memory_review](src/memory_review.rs) | Evidence ranking, prompt budgeting and user-visible memory review |
 
-### Pane 1: Agentic Musical Vision
+### Validation
 
-Describe your desired composition, movements, energy contour, melodies, bridges, solos, live sliders, or targeted edits. You can also include `blueprint:` to request a specific architecture inline.
+```sh
+cargo check --locked
+cargo test --locked
+cargo run --release
+```
 
-### Pane 2: Style DNA / Reference Scraper
+Static source inspection found 125 Rust test declarations across the nine modules at the audited v7.3.0 revision. This is a declaration count, not a newly executed passing-test result. The published v7.2.0 release reports 123 tests passed. No GitHub Actions workflow is checked in at the audited revision. Real playback and model quality still need local browser/model validation.
 
-Specify genre, synthesis techniques, and rhythmic feel, or paste any public web/YouTube URL to scrape metadata context into the prompt.
+### Documentation
 
-### Pane 3: Autonomous Agentic Strudel Score
+| Reference | Contents |
+|---|---|
+| [Architecture and audit](docs/ARCHITECTURE.md) | Runtime boundaries, verification, memory and engineering findings |
+| [Operator reference](docs/OPERATOR.md) | Detailed workflows, inference settings and overlay controls |
+| [Brand identity](docs/BRAND.md) | Design tokens, graphical assets and usage rules |
+| [Master Palette](knowledge/MASTER_PALETTE_INDEX.md) | Complete architecture archive |
+| [Strudel rulebook](strudel_rules.md) | Required technical guidance |
+| [Releases](https://github.com/ShamelesAbyss/MotifAI/releases) | Published version history |
 
-View and scroll through the generated Strudel JavaScript score, nudge the tempo in real time, or step through your Undo/Redo generation history.
+Built by [ShamelesAbyss](https://github.com/ShamelesAbyss). Distributed under the [MIT License](LICENSE). MotifAI integrates the separate [Ollama](https://ollama.com/) and [Strudel](https://strudel.cc/) projects; their own licenses and terms apply.
 
----
+<p align="center"><img src="assets/brand/motifai-divider.svg" alt="" width="100%"/></p>
 
-## ⌨️ Keybindings
+<div align="center">
 
-### Generation, Evolution & History
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/brand/motifai-logo-light.svg"/>
+  <img src="assets/brand/motifai-logo-dark.svg" alt="MotifAI — Compose beyond the template" width="360"/>
+</picture>
 
-- **`Ctrl+G` or `F5` · Compose:** Builds a brand-new composition from the current Musical Vision and Style DNA.
-- **`Ctrl+E` · Evolve:** Feeds the active score back into the orchestrator to develop sections, transform motifs, or apply targeted edits.
-- **`Ctrl+Z` · Undo Score:** Returns to the previous score snapshot in the session history and syncs it to the Studio.
-- **`Ctrl+U` · Redo Score:** Moves forward to the next score snapshot in the session history and syncs it to the Studio.
-- **`Esc` · Cancel / Close / Exit:** Closes an open modal overlay, aborts an in-flight generation without quitting, or exits MotifAI when idle.
+*Every composition is a hypothesis. Every audition is a discovery.*
 
-### Master Palette & Context Controls
-
-- **`Ctrl+P` · Master Palette Overlay:** Opens the Master Composition & Performance Palette browser. Use **Up/Down** to browse, **Enter/Space** to apply, **A** for Smart Auto, **O** for Free-Form (OFF), and **R** to rescan.
-- **`Ctrl+T` · Toggle Golden Tracks:** Turns Golden Scorebook reference injection ON or OFF.
-- **`Ctrl+B` · Golden Scorebook Overlay:** Opens the interactive Golden Scorebook for `knowledge/golden_tracks`. Use **Up/Down** to navigate, **Space/Enter** to pin or unpin up to two tracks, **T** to toggle Golden mode, **C** to clear pins, and **R** to rescan.
-- **`Ctrl+A` · Toggle Memory Advisory:** Turns Empirical Memory Advisory prompt injection ON or OFF.
-- **`Ctrl+R` · Rescan Scorebook:** Rescans `knowledge/golden_tracks` for newly added `.strudel.js`, `.js`, or `.mjs` files.
-
-### Playback & Local Studio
-
-- **`Ctrl+L` · Launch Local Studio:** Opens the embedded Visual Studio in your browser at [http://127.0.0.1:7777/studio](http://127.0.0.1:7777/studio), with automatic REPL runtime evaluation, interactive sliders, visualizers, and theme switching. Press `Ctrl+Enter` in the browser tab to audition audio.
-- **`Ctrl+O` · Open on Strudel.cc:** Pushes the current score directly into the full public Strudel REPL at [strudel.cc](https://strudel.cc/#).
-- **Left/Right Arrow keys in Pane 3 · Nudge Tempo:** Adjust the top-level `setcps()` tempo down or up by `0.02` CPS (approximately 4.8 BPM) directly from the TUI.
-- **Up/Down Arrow keys in Pane 3 · Scroll Score:** Scroll through the generated Strudel code.
-
-### Feedback, Saving & Model Selection
-
-- **`Ctrl+Y` · Like (Endorse):** Records explicit user approval for the active composition in Sonic Intelligence memory.
-- **`Ctrl+N` · Revise (Reject):** Records explicit revision feedback for the active composition in Sonic Intelligence memory.
-- **`Ctrl+S` · Save & Archive:** Writes the active score to `masterpiece.strudel.js` and saves a non-destructive timestamped copy to `exports/`.
-- **`Ctrl+M` · Cycle Models:** Switches between all auto-discovered local Ollama models and displays the active inference profile.
-
----
-
-## 🔍 Verification & Evidence Transparency
-
-MotifAI maintains strict separation between verification stages across the TUI, logs (`forge_debug.log`), and empirical memory[cite: 3, 4, 6, 10].
-
-### 1. Static Preflight Passed
-
-The source passed lexical delimiter, mini-notation, slider-arithmetic, and stem-usage checks in `strudel_ast.rs`[cite: 3, 8].
-
-### 2. Embedded REPL Evaluation Passed
-
-The pinned `@strudel/repl@1.3.0` browser instance executed `setCode()` and `evaluate()` without throwing a syntax or evaluation error.
-
-### 3. Auditioned / User Approved
-
-Passing static preflight and REPL evaluation does **not** automatically prove audible output[cite: 3, 6, 8, 10]. Press `Ctrl+Enter` in the Studio to audition playback, then use `Ctrl+Y` to endorse compositions you genuinely like.
-
----
-
-*Disclaimer: MotifAI is an experimental algorithmic composition studio. Musicality and synthesis complexity depend on the selected local LLM and your hardware environment.*
-
----
+</div>
 
 ## In Loving Memory of Ashlan Haley Rapponotti
 
