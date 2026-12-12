@@ -1,0 +1,54 @@
+name: MotifAI verification
+on:
+  push:
+    branches: [main, work/euphonia]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  locked-baseline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preserve memorial bytes
+        shell: bash
+        run: |
+          python - <<'PY'
+          from hashlib import sha256
+          from subprocess import check_output
+
+          readme = check_output(["git", "show", "HEAD:README.md"])
+          marker = b"## In Loving Memory of Ashlan Haley Rapponotti"
+          if readme.count(marker) != 1:
+              raise SystemExit("README must contain exactly one permanent memorial")
+          section = readme[readme.index(marker):]
+          if sha256(section).hexdigest() != "5768973e877c8fca757dedba51a57a9d47a0c3ad60dafb142d5cd243aab301f7":
+              raise SystemExit("Permanent memorial bytes changed")
+          PY
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Record toolchain and target
+        run: rustc -vV
+      - name: Test locked Rust workspace
+        run: cargo test --locked --workspace --all-targets
+      - name: Build optimized application
+        run: cargo build --locked --release
+      - name: Report existing format drift without altering the baseline
+        shell: bash
+        run: |
+          if ! cargo fmt --all -- --check; then
+            echo "::warning::Baseline rustfmt drift detected. No baseline sources were changed."
+          fi
+      - name: Run Clippy diagnostics
+        run: cargo clippy --locked --workspace --all-targets
