@@ -209,4 +209,4 @@ jobs:
         shell: pwsh
         run: |
           $env:WGPU_BACKEND = "dx12"
-          python -c "import pathlib, subprocess; app=pathlib.Path('target/release/motif-studio.exe').resolve(); r=subprocess.run([app, '--smoke-window'], timeout=60, check=True, capture_output=True, text=True); print(r.stdout); print(r.stderr); assert 'MOTIF_WINDOW_SMOKE_FRAMES=8' in r.stdout"
+          python -c "import pathlib, subprocess; app=pathlib.Path('target/release/motif-studio.exe').resolve(); r=subprocess.run([app, '--smoke-window'], timeout=60, capture_output=True, text=True); print(r.stdout); print(r.stderr); r.check_returncode(); assert 'MOTIF_WINDOW_SMOKE_FRAMES=8' in r.stdout"

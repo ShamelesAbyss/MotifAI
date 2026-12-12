@@ -438,13 +438,28 @@ fn main() -> Result<()> {
         args.is_empty() || smoke,
         "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav]"
     );
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1100.0, 730.0])
             .with_min_inner_size([820.0, 535.0]),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
+    if smoke {
+        let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew::default();
+        setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters, surface| {
+            let compatible =
+                |adapter: &&wgpu::Adapter| surface.is_none_or(|s| adapter.is_surface_supported(s));
+            adapters
+                .iter()
+                .filter(compatible)
+                .find(|adapter| adapter.get_info().device_type == wgpu::DeviceType::Cpu)
+                .or_else(|| adapters.iter().find(compatible))
+                .cloned()
+                .ok_or_else(|| "no compatible adapter for the native smoke window".to_string())
+        }));
+        options.wgpu_options.wgpu_setup = setup.into();
+    }
     eframe::run_native(
         "MotifAI · Euphonia",
         options,
