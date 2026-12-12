@@ -193,6 +193,14 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=.exe; else suffix=; fi
           node scripts/strudel-check/check.mjs "target/release/motif-audio$suffix" euphonia-listening/violet-hour.json
           "target/release/motif-audio$suffix" export-strudel examples/scores/quiet-orbit.json nocturne euphonia-listening/quiet-orbit.strudel
+      - name: Render Strudel audio in headless Chrome
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          npm ci --prefix scripts/strudel-audio-check --ignore-scripts --no-audit --no-fund
+          export MOTIF_CHROME_EXECUTABLE="$(command -v google-chrome || command -v google-chrome-stable)"
+          test -x "$MOTIF_CHROME_EXECUTABLE"
+          node scripts/strudel-audio-check/run.mjs target/release/motif-audio | tee euphonia-listening/strudel-browser-evidence.jsonl
       - name: Save listening preview and measurements
         uses: actions/upload-artifact@v4
         with:
@@ -257,6 +265,23 @@ jobs:
               assert subprocess.run(snapshot, timeout=30, capture_output=True).returncode != 0
               assert project.read_bytes() == original
               assert not list(pathlib.Path(tmp).glob(".euphonia-stage-*"))
+              changed = pathlib.Path(tmp) / "edit.json"
+              edit = subprocess.check_output([app, "--verify-note-edit", changed], timeout=30, text=True)
+              assert "MOTIF_NOTE_EDIT_VERIFIED=1" in edit
+              score = json.loads(changed.read_bytes())
+              base = json.loads(pathlib.Path("examples/scores/afterglow.json").read_bytes())
+              before, after = base["tracks"][0]["notes"][0], score["tracks"][0]["notes"][0]
+              assert after == dict(before, midi=before["midi"]+2, tick=before["tick"]+7, velocity=96)
+              assert score["tracks"][0]["notes"][1:] == base["tracks"][0]["notes"][1:]
+              assert score["tracks"][1:] == base["tracks"][1:]
+              audio = pathlib.Path(prefix + "motif-audio" + suffix).resolve()
+              out = pathlib.Path(tmp) / "edited.strudel"
+              subprocess.check_call([audio, "export-strudel", changed, "nocturne", out], timeout=30)
+              code = out.read_text("utf-8")
+              assert code.startswith("// MotifAI") and "Nocturne palette" in code
+              if os.name == "nt":
+                  assert pathlib.Path(prefix, "examples/scores/mosaic-amethyst-return.json").is_file()
+
           PY
       - name: Start and verify the real Linux studio window
         if: runner.os == 'Linux'

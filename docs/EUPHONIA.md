@@ -161,3 +161,10 @@ MOTIF_CHROME_EXECUTABLE=/absolute/path/to/chrome node scripts/strudel-audio-chec
 ```
 
 One recorded Linux run rendered 102 events and 870,858 frames per palette. Maximum absolute amplitude by palette was Clear 0.0764, Nocturne 0.0869, Pulse 0.0781. Each stereo buffer was non-silent and contained no samples at or above full scale. This confirms audio was synthesized by the browser engine from the real exported pattern, not subjective quality or operating-system device compatibility. The probe and its packages are not part of the portable app.
+
+
+## Mosaic III · Touch the score
+
+Open the built-in **Amethyst Return** demo without Ollama, or load a score from JSON. Click a note in the piano roll to open its controls: start and length in ticks, MIDI pitch, and velocity. **Apply note** validates the requested edit before changing the arrangement. **Add note** starts at the end of the selection (or at tick zero); **Remove note** removes only the selected note. **Undo note edit** restores the previous arrangement only while that edit is still the last change. Pending raw JSON must be applied before editing visually. No action writes to the source file. Save a new snapshot or export the revised arrangement directly to Strudel, WAV or MIDI.
+
+The Windows and Linux native-package smoke modifies exactly one note, validates its isolation, rolls it back, then asks the packaged CLI to export the edited score to Strudel. The startup sample remains Afterglow. The Windows ZIP also includes the tested Mosaic plan and generated Amethyst Return score.

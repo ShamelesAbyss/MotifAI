@@ -12,7 +12,7 @@ const MAX_NOTES: usize = 2_048;
 const MAX_DURATION_SECONDS: u64 = 30;
 const MAX_VOICE_FRAMES: u64 = 8_000_000;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Score {
     pub version: u8,
@@ -21,7 +21,7 @@ pub struct Score {
     pub tracks: Vec<Track>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Track {
     pub name: String,
@@ -31,7 +31,7 @@ pub struct Track {
     pub notes: Vec<Note>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Instrument {
     Sine,
@@ -39,7 +39,7 @@ pub(crate) enum Instrument {
     Reed,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Note {
     pub tick: u32,

@@ -16,13 +16,15 @@ use strudel_forge::{
     audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, RATE},
     listening::{compare, Study},
     local_composer::{compose, compose_mosaic},
+    notes::{apply as apply_note_edit, NoteEdit},
     project::Project,
-    score::Score,
+    score::{Note, Score},
     spectral::{observe, Observation},
     strudel_bridge::{export as export_strudel, Palette as StrudelPalette},
 };
 
 const AFTERGLOW: &str = include_str!("../../examples/scores/afterglow.json");
+const AMETHYST: &str = include_str!("../../examples/scores/mosaic-amethyst-return.json");
 const INK: Color32 = Color32::from_rgb(12, 12, 23);
 const PANEL: Color32 = Color32::from_rgb(22, 22, 38);
 const LINE: Color32 = Color32::from_rgb(51, 47, 72);
@@ -184,6 +186,20 @@ impl LocalComposer {
     }
 }
 
+struct NoteFocus {
+    track: usize,
+    index: usize,
+    original: Note,
+    draft: Note,
+}
+
+struct NoteUndo {
+    score: Score,
+    after: Score,
+    track: usize,
+    index: Option<usize>,
+}
+
 struct Studio {
     score: Score,
     composer: LocalComposer,
@@ -197,6 +213,8 @@ struct Studio {
     output_path: String,
     status: String,
     selected: usize,
+    note_focus: Option<NoteFocus>,
+    note_undo: Option<NoteUndo>,
     seed: u64,
     show_code: bool,
     result: Option<mpsc::Receiver<Result<(PathBuf, Observation), String>>>,
@@ -223,6 +241,8 @@ impl Studio {
             output_path: "afterglow-preview".into(),
             status: "Afterglow is loaded. Select a track or edit its score.".into(),
             selected: 0,
+            note_focus: None,
+            note_undo: None,
             seed: 7301,
             show_code: false,
             result: None,
@@ -233,6 +253,149 @@ impl Studio {
             smoke_frames: smoke.then_some(0),
             capture_path: None,
         })
+    }
+
+    fn focus_note(&mut self, track: usize, index: usize) {
+        self.selected = track;
+        self.note_focus = self.score.tracks[track]
+            .notes
+            .get(index)
+            .map(|note| NoteFocus {
+                track,
+                index,
+                original: note.clone(),
+                draft: note.clone(),
+            });
+    }
+
+    fn commit_note(&mut self, edit: NoteEdit) -> Result<()> {
+        ensure!(
+            parse_score(self.draft.as_bytes())? == self.score,
+            "Apply your pending JSON changes before editing notes."
+        );
+        let previous_index = self
+            .note_focus
+            .as_ref()
+            .filter(|n| n.track == self.selected)
+            .map(|n| n.index);
+        let (after, selected) = apply_note_edit(&self.score, self.selected, edit)?;
+        let draft = serde_json::to_string_pretty(&after)?;
+        self.note_undo = Some(NoteUndo {
+            score: std::mem::replace(&mut self.score, after.clone()),
+            after,
+            track: self.selected,
+            index: previous_index,
+        });
+        self.draft = draft;
+        self.note_focus = None;
+        if let Some(selected) = selected {
+            self.focus_note(self.selected, selected);
+        }
+        Ok(())
+    }
+
+    fn undo_note(&mut self) -> Result<()> {
+        let undo = self.note_undo.as_ref().context("No note edit to undo.")?;
+        ensure!(
+            self.score == undo.after && parse_score(self.draft.as_bytes())? == undo.after,
+            "The arrangement changed after that edit. Undo would discard those changes."
+        );
+        let draft = serde_json::to_string_pretty(&undo.score)?;
+        let undo = self.note_undo.take().expect("undo was checked above");
+        self.score = undo.score;
+        self.draft = draft;
+        self.selected = undo.track;
+        self.note_focus = None;
+        if let Some(index) = undo.index {
+            self.focus_note(self.selected, index);
+        }
+        Ok(())
+    }
+
+    fn note_panel(&mut self, ui: &mut egui::Ui) {
+        if self.note_focus.as_ref().is_some_and(|n| {
+            n.track != self.selected
+                || self.score.tracks[n.track].notes.get(n.index) != Some(&n.original)
+        }) {
+            self.note_focus = None;
+        }
+        let mut edit = None;
+        let mut undo = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("NOTE EDITOR")
+                    .strong()
+                    .monospace()
+                    .color(CYAN),
+            );
+            if let Some(n) = &mut self.note_focus {
+                let last = self.score.length_ticks - 1;
+                ui.add(
+                    egui::DragValue::new(&mut n.draft.midi)
+                        .range(0..=127)
+                        .prefix("MIDI "),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut n.draft.tick)
+                        .range(0..=last)
+                        .prefix("Start "),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut n.draft.length)
+                        .range(1..=last + 1)
+                        .prefix("Length "),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut n.draft.velocity)
+                        .range(1..=127)
+                        .prefix("Velocity "),
+                );
+                if ui
+                    .add_enabled(n.original != n.draft, egui::Button::new("Apply note"))
+                    .clicked()
+                {
+                    edit = Some(NoteEdit::Replace {
+                        index: n.index,
+                        note: n.draft.clone(),
+                    });
+                }
+                if ui.button("Remove note").clicked() {
+                    edit = Some(NoteEdit::Remove { index: n.index });
+                }
+            } else {
+                ui.small("Click a note above to edit its pitch, timing or velocity.");
+            }
+            if ui.button("Add note").clicked() {
+                let tick = self.note_focus.as_ref().map_or(0, |n| {
+                    (n.original.tick + n.original.length).min(self.score.length_ticks - 1)
+                });
+                let midi = self.note_focus.as_ref().map_or(60, |n| n.original.midi);
+                edit = Some(NoteEdit::Insert(Note {
+                    tick,
+                    length: 480.min(self.score.length_ticks - tick),
+                    midi,
+                    velocity: 72,
+                }));
+            }
+            undo = ui
+                .add_enabled(
+                    self.note_undo
+                        .as_ref()
+                        .is_some_and(|n| n.after == self.score),
+                    egui::Button::new("Undo note edit"),
+                )
+                .clicked();
+        });
+        if let Some(edit) = edit {
+            self.status = self.commit_note(edit).map_or_else(
+                |e| format!("{e:#}"),
+                |_| "Note updated. Your source file is unchanged.".into(),
+            );
+        } else if undo {
+            self.status = self
+                .undo_note()
+                .map_or_else(|e| format!("{e:#}"), |_| "Undid the last note edit.".into());
+        }
     }
 
     fn strudel_panel(&mut self, ctx: &egui::Context) {
@@ -308,6 +471,8 @@ impl Studio {
                     self.study = None;
                     self.project_title = project.title;
                     self.score = project.score;
+                    self.note_focus = None;
+                    self.note_undo = None;
                     self.draft = draft;
                     self.selected = project.selected_track;
                     self.seed = project.groove_seed;
@@ -321,7 +486,12 @@ impl Studio {
     }
 
     fn apply(&mut self) -> Result<()> {
-        self.score = parse_score(self.draft.as_bytes())?;
+        let score = parse_score(self.draft.as_bytes())?;
+        if score != self.score {
+            self.note_focus = None;
+            self.note_undo = None;
+        }
+        self.score = score;
         self.selected = self.selected.min(self.score.tracks.len() - 1);
         Ok(())
     }
@@ -332,6 +502,8 @@ impl Studio {
         let score = parse_score(text.as_bytes())?;
         self.draft = text;
         self.score = score;
+        self.note_focus = None;
+        self.note_undo = None;
         self.selected = 0;
         Ok(())
     }
@@ -640,8 +812,20 @@ impl Studio {
                     },
                 );
                 let r = ui.interact(rect, ui.id().with(("note", i, j)), Sense::click());
+                if self
+                    .note_focus
+                    .as_ref()
+                    .is_some_and(|n| n.track == i && n.index == j)
+                {
+                    p.rect_stroke(
+                        rect.expand(1.5),
+                        2.0,
+                        Stroke::new(1.6_f32, TEXT),
+                        egui::StrokeKind::Outside,
+                    );
+                }
                 if r.clicked() {
-                    pick = Some(i);
+                    pick = Some((i, j));
                 }
                 r.on_hover_text(format!(
                     "{} · MIDI {} · velocity {} · tick {}",
@@ -649,8 +833,8 @@ impl Studio {
                 ));
             }
         }
-        if let Some(i) = pick {
-            self.selected = i;
+        if let Some((track, index)) = pick {
+            self.focus_note(track, index);
         }
     }
 }
@@ -666,6 +850,8 @@ impl eframe::App for Studio {
                 Ok(draft) => {
                     self.draft = draft;
                     self.score = score;
+                    self.note_focus = None;
+                    self.note_undo = None;
                     self.selected = 0;
                     self.status = "Local draft loaded in the editor. No files were changed.".into();
                 }
@@ -767,6 +953,7 @@ impl eframe::App for Studio {
                 ));
                 ui.add_space(7.0);
                 self.timeline(ui);
+                self.note_panel(ui);
                 ui.add_space(7.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Score file");
@@ -775,6 +962,27 @@ impl eframe::App for Studio {
                         self.status = self
                             .load()
                             .map_or_else(|e| format!("{e:#}"), |_| "Loaded local score.".into());
+                    }
+                    if ui
+                        .button("Open Amethyst demo")
+                        .on_hover_text(
+                            "Replaces the in-memory arrangement. Save any unsaved work first.",
+                        )
+                        .clicked()
+                    {
+                        self.status = match parse_score(AMETHYST.as_bytes()) {
+                            Ok(score) => {
+                                self.score = score;
+                                self.draft = AMETHYST.into();
+                                self.selected = 0;
+                                self.note_focus = None;
+                                self.note_undo = None;
+                                self.project_title = "Amethyst Return".into();
+                                self.output_path = "amethyst-return-preview".into();
+                                "Amethyst Return loaded. No files were changed.".into()
+                            }
+                            Err(error) => format!("{error:#}"),
+                        };
                     }
                     ui.toggle_value(&mut self.show_code, "JSON editor");
                 });
@@ -987,6 +1195,32 @@ mod playback {
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     if let [command, output] = args.as_slice() {
+        if command == "--verify-note-edit" {
+            let mut studio = Studio::new(false)?;
+            let original = studio.score.clone();
+            studio.focus_note(0, 0);
+            let mut shifted = original.tracks[0].notes[0].clone();
+            shifted.midi += 2;
+            shifted.tick += 7;
+            shifted.velocity = 96;
+            studio.commit_note(NoteEdit::Replace {
+                index: 0,
+                note: shifted,
+            })?;
+            let changed = studio.draft.clone();
+            ensure!(
+                studio.score.tracks[1..] == original.tracks[1..],
+                "another track was changed"
+            );
+            studio.undo_note()?;
+            ensure!(
+                studio.score == original,
+                "undo did not restore the original arrangement"
+            );
+            write_new(Path::new(output), changed.as_bytes())?;
+            println!("MOTIF_NOTE_EDIT_VERIFIED=1");
+            return Ok(());
+        }
         if command == "--verify-project-snapshot" {
             let studio = Studio::new(false)?;
             let project = Project::new("Afterglow revision".to_owned(), 2, 7311, studio.score)?;
@@ -1027,7 +1261,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -1072,6 +1306,7 @@ fn main() -> Result<()> {
             }
             let mut studio = Studio::new(smoke)?;
             if capture.is_some() {
+                studio.focus_note(0, 0);
                 let render = studio.score.render(RATE, None)?;
                 studio.last_audio = Some(observe(&wav_stereo(render.pcm))?);
                 studio.study = Some((

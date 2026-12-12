@@ -47,9 +47,12 @@ with tempfile.TemporaryDirectory() as tmp:
         (staging / tracked_text).write_bytes(subprocess.check_output(
             ["git", "show", f"HEAD:{tracked_text}"], cwd=root))
     shutil.copy2(root / "examples/scores/afterglow.json", staging / "afterglow.json")
+    shutil.copytree(root / "examples/scores", staging / "examples/scores")
     (staging / "START-HERE.txt").write_text(
         "Run motif-studio.exe for the native workbench. Afterglow is loaded automatically.\n"
+        "Choose Open Amethyst demo for an eight-bar Mosaic arrangement. Click a note and use the note editor below the roll.\n"
         "Choose an unused output base path, then Render mix WAV. Preview audio or open the WAV in your system player.\n"
+        "Strudel… opens or copies the current arrangement for live coding. Local Composer is optional and uses an installed local Ollama model.\n"
         "The original Ollama/Strudel terminal entry point is strudel-forge.exe. Run it from this folder.\n"
         "This is an unsigned engineering preview, not an official MotifAI release.\n", encoding="utf-8")
 
