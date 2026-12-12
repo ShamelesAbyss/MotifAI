@@ -55,10 +55,14 @@ Groove variation works on one named track only. It adjusts near-grid timing and 
 
 ## Spectral Desk: native visual workspace
 
-The optional eframe/WGPU desktop binary uses the same validated Rust note model and PCM/MIDI exporter as the CLI. It loads the built-in Afterglow score and displays its tracks over a piano roll. You can select a note's track, adjust tempo, gain and pan, load a local Motif Score JSON file, edit and validate source, branch a seeded groove, and export a new score, MIDI, mix or selected stem. WAV rendering runs off the UI thread and the last render displays measured peaks and clipping. Playback currently opens the explicitly selected system audio player; there is no embedded playback or timing guarantee about an audio device. The native desk does not execute Strudel, reach Ollama or access the network. The previous terminal and browser workflow remains separate and is still selected by the default Cargo command.
+The optional eframe/WGPU desktop binary uses the same validated Rust note model and PCM/MIDI exporter as the CLI. It loads the built-in Afterglow score and displays its tracks over a piano roll. You can select a note's track, adjust tempo, gain and pan, load a local Motif Score JSON file, edit and validate source, branch a seeded groove, and export a new score, MIDI, mix or selected stem. WAV rendering runs off the UI thread and the last render displays measured peaks and clipping. The Windows preview can also start and stop a rendered WAV through system WinMM playback. Linux opens a selected WAV in a system player. This is buffered preview playback, with no low-latency or hardware stability claim. The native desk does not execute Strudel, reach Ollama or access the network. The previous terminal and browser workflow remains separate and is still selected by the default Cargo command.
 
 ```sh
 cargo run --locked --release --features native-studio --bin motif-studio
 ```
 
 Linux needs X11 (or XWayland); Windows uses a supported WGPU adapter. CI verifies the actual native process on both systems and qualifies the opening window separately from offline rendering. Software graphics results do not establish performance on a physical GPU. This is development work, not an official release.
+
+### Distribution and evidence
+
+The v8.0.0-alpha.1 Windows engineering preview contains separate native Studio, offline audio CLI and legacy terminal executables beside the rulebook, examples, original assets and third-party notices. The Windows workflow opens the exact executable extracted from the ZIP, renders a fixture and captures its actual WGPU surface; Linux captures its own surface under Xvfb. Package and per-file checksums identify the tested bytes. Hosted graphics and offline PCM checks do not establish physical audio output, RTX performance or a full interactive session. No official tag or release is created.

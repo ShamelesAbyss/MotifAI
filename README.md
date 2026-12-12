@@ -6,7 +6,7 @@
 
 **A local-AI composition forge for executable music.**
 
-[![Source](https://img.shields.io/badge/source-v7.3.0-a88aff?style=flat-square)](Cargo.toml)
+[![Source](https://img.shields.io/badge/source-v8.0.0--alpha.1-a88aff?style=flat-square)](Cargo.toml)
 [![Release](https://img.shields.io/github/v/release/ShamelesAbyss/MotifAI?style=flat-square&color=64e3f5&label=published%20release)](https://github.com/ShamelesAbyss/MotifAI/releases)
 [![Rust](https://img.shields.io/badge/Rust-native-ffb86b?style=flat-square&logo=rust&logoColor=white)](Cargo.toml)
 [![Ollama](https://img.shields.io/badge/inference-Ollama-a88aff?style=flat-square)](https://ollama.com/)
@@ -23,7 +23,7 @@ MotifAI turns a musical brief and style DNA into executable Strudel JavaScript u
 
 This is not an audio diffusion model, a DAW replacement or a service that trains its own LLM. MotifAI produces editable live-coding scores; Strudel provides the musical runtime.
 
-> **Version scope:** the checked-in package and application are v7.3.0 (Engram Feedback and Visibility). The latest published GitHub release at this audit is v7.2.0. Clone `main` for v7.3.0 source. No compiled executables are attached to that published release.
+> **Version scope:** this Euphonia development branch is v8.0.0-alpha.1, an unsigned engineering preview, not a published release. The previous v7.3.0 Engram source and published releases remain available separately.
 
 *Brand illustrations are conceptual artwork, not recorded sound or benchmark telemetry.*
 
@@ -43,6 +43,16 @@ cargo run --release
 If Ollama is not already running, start it with `ollama serve` in a separate terminal. Run from the cloned project so the bundled rulebook and knowledge assets remain available. A stable Rust toolchain is required; release archives currently provide source, not packaged binaries.
 
 The default model is `qwen2.5-coder:14b`. Choose compatible discovered text-generation models with `Ctrl+M`; embedding-only models are excluded. Smaller models may be preferable on memory-constrained machines. Model size alone does not predict VRAM usage or output quality.
+
+### Euphonia: native score workbench (preview)
+
+On the development branch, run:
+
+```sh
+cargo run --locked --release --features native-studio --bin motif-studio
+```
+
+Spectral Desk opens the original **Afterglow** demo in a native piano roll. Edit the score, vary a track, export MIDI, or render a full mix and aligned WAV stems without Ollama or Strudel. Windows can send rendered WAV files to its default audio output directly; the terminal and browser Strudel workflow is unchanged. See [Euphonia's engineering ledger](docs/EUPHONIA.md) for precise boundaries.
 
 ### First composition
 

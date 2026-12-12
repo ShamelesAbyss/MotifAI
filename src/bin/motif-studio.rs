@@ -36,6 +36,7 @@ struct Studio {
     last_wav: Option<PathBuf>,
     last_audio: Option<AudioEvidence>,
     smoke_frames: Option<u8>,
+    capture_path: Option<PathBuf>,
 }
 
 impl Studio {
@@ -53,6 +54,7 @@ impl Studio {
             last_wav: None,
             last_audio: None,
             smoke_frames: smoke.then_some(0),
+            capture_path: None,
         })
     }
 
@@ -150,6 +152,24 @@ impl Studio {
         }
     }
 
+    fn capture_frame(&mut self, ctx: &egui::Context) {
+        let image = ctx.input(|input| {
+            input.events.iter().find_map(|event| match event {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+        if let (Some(path), Some(image)) = (&self.capture_path, image) {
+            match save_capture(path, &image) {
+                Ok(()) => println!("MOTIF_CAPTURE={}x{}", image.size[0], image.size[1]),
+                Err(error) => eprintln!("MOTIF_CAPTURE_ERROR={error:#}"),
+            }
+            self.capture_path = None;
+            self.smoke_frames = None;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
     fn timeline(&mut self, ui: &mut egui::Ui) {
         let available = ui.available_width();
         let (canvas, _) = ui.allocate_exact_size(Vec2::new(available, 265.0), Sense::hover());
@@ -239,6 +259,9 @@ impl Studio {
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.poll_render(ctx);
+        if self.capture_path.is_some() {
+            self.capture_frame(ctx);
+        }
         egui::TopBottomPanel::top("header")
             .frame(egui::Frame::new().fill(PANEL).inner_margin(16))
             .show(ctx, |ui| {
@@ -369,6 +392,13 @@ impl eframe::App for Studio {
                         }
                     }
                     if let Some(path) = &self.last_wav {
+                        #[cfg(windows)]
+                        if ui.button("Preview in MotifAI").clicked() {
+                            self.status = playback::play(path).map_or_else(
+                                |e| format!("{e:#}"),
+                                |_| "Playback accepted by Windows audio.".into(),
+                            );
+                        }
                         if ui.button("Open WAV in player").clicked() {
                             if let Err(e) = open::that(path) {
                                 self.status = format!("Could not open the system player: {e}");
@@ -376,6 +406,11 @@ impl eframe::App for Studio {
                         }
                     }
                 });
+                #[cfg(windows)]
+                if self.last_wav.is_some() && ui.button("Stop playback").clicked() {
+                    playback::stop();
+                    self.status = "Playback stopped.".into();
+                }
                 if let Some(audio) = &self.last_audio {
                     ui.add_space(8.0);
                     let clips: u64 = audio.channels.iter().map(|c| c.clipped_samples).sum();
@@ -403,13 +438,70 @@ impl eframe::App for Studio {
         });
         if let Some(frames) = self.smoke_frames.as_mut() {
             *frames += 1;
-            if *frames >= 8 {
+            if self.capture_path.is_some() && *frames == 8 {
                 println!("MOTIF_WINDOW_SMOKE_FRAMES={frames}");
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+                ctx.request_repaint_after(Duration::from_millis(40));
+            } else if (self.capture_path.is_none() && *frames == 8) || *frames >= 100 {
+                println!("MOTIF_WINDOW_SMOKE_FRAMES={frames}");
+                self.smoke_frames = None;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             } else {
                 ctx.request_repaint_after(Duration::from_millis(40));
             }
         }
+    }
+}
+
+fn save_capture(path: &Path, image: &egui::ColorImage) -> Result<()> {
+    let [width, height] = image.size;
+    ensure!(
+        width > 0 && height > 0 && width <= 4096 && height <= 4096,
+        "invalid capture dimensions"
+    );
+    ensure!(image.pixels.len() == width * height, "invalid capture data");
+    let bytes: Vec<u8> = image
+        .pixels
+        .iter()
+        .flat_map(|pixel| pixel.to_array())
+        .collect();
+    let mut data = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut data, width as u32, height as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(&bytes)?;
+        writer.finish()?;
+    }
+    write_new(path, &data)
+}
+
+#[cfg(windows)]
+mod playback {
+    use anyhow::{ensure, Result};
+    use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::Path};
+
+    #[link(name = "winmm")]
+    unsafe extern "system" {
+        fn PlaySoundW(sound: *const u16, module: *mut c_void, flags: u32) -> i32;
+    }
+
+    pub fn play(path: &Path) -> Result<()> {
+        let path = path.canonicalize()?;
+        let mut wide: Vec<_> = path.as_os_str().encode_wide().collect();
+        ensure!(!wide.contains(&0), "invalid WAV path");
+        wide.push(0);
+        // SND_FILENAME | SND_NODEFAULT | SND_ASYNC. The OS reads a file, not a
+        // borrowed memory waveform. The wide path stays valid for this call.
+        let played = unsafe { PlaySoundW(wide.as_ptr(), std::ptr::null_mut(), 0x0002_0003) };
+        ensure!(played != 0, "Windows audio did not accept the preview");
+        Ok(())
+    }
+
+    pub fn stop() {
+        // A null sound parameter stops sounds started by this function.
+        unsafe { PlaySoundW(std::ptr::null(), std::ptr::null_mut(), 0) };
     }
 }
 
@@ -433,10 +525,14 @@ fn main() -> Result<()> {
             return Ok(());
         }
     }
-    let smoke = matches!(args.as_slice(), [arg] if arg == "--smoke-window");
+    let capture = match args.as_slice() {
+        [command, output] if command == "--capture-window" => Some(PathBuf::from(output)),
+        _ => None,
+    };
+    let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -479,7 +575,9 @@ fn main() -> Result<()> {
                     );
                 }
             }
-            Ok(Box::new(Studio::new(smoke)?))
+            let mut studio = Studio::new(smoke)?;
+            studio.capture_path = capture;
+            Ok(Box::new(studio))
         }),
     )
     .map_err(|error| anyhow::anyhow!(error.to_string()))

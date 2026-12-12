@@ -1,6 +1,6 @@
 [package]
 name = "strudel-forge"
-version = "7.3.0"
+version = "8.0.0-alpha.1"
 edition = "2021"
 default-run = "strudel-forge"
 
@@ -18,8 +18,10 @@ eframe = { version = "=0.32.3", optional = true, default-features = false, featu
 
 wgpu = { version = "=25.0.2", optional = true, default-features = false, features = ["dx12", "vulkan", "wgsl"] }
 
+png = { version = "=0.18.1", optional = true }
+
 [features]
-native-studio = ["dep:eframe", "dep:wgpu"]
+native-studio = ["dep:eframe", "dep:wgpu", "dep:png"]
 
 [[bin]]
 name = "motif-studio"

@@ -3288,13 +3288,14 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "strudel-forge"
-version = "7.3.0"
+version = "8.0.0-alpha.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "crossterm",
  "eframe",
  "open",
+ "png",
  "ratatui",
  "reqwest",
  "serde",

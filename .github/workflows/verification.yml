@@ -178,7 +178,14 @@ jobs:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
       - name: Build optional locked WGPU workbench
-        run: cargo build --locked --release --features native-studio --bin motif-studio
+        run: cargo build --locked --release --features native-studio --bins
+      - name: Assemble Windows preview and third-party notices
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python scripts/package_preview.py target/release
+          $archive = Get-Item euphonia-preview/*.zip
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath extracted-euphonia
       - name: Verify studio executable’s offline render path
         shell: bash
         run: |
@@ -186,7 +193,8 @@ jobs:
           import os, pathlib, subprocess, tempfile, wave
 
           suffix = ".exe" if os.name == "nt" else ""
-          app = pathlib.Path("target/release/motif-studio" + suffix).resolve()
+          prefix = "extracted-euphonia/" if os.name == "nt" else "target/release/"
+          app = pathlib.Path(prefix + "motif-studio" + suffix).resolve()
           with tempfile.TemporaryDirectory() as tmp:
               output = pathlib.Path(tmp) / "before-window.wav"
               result = subprocess.check_output([app, "--verify-offline", output], timeout=30, text=True)
@@ -202,11 +210,36 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth libxkbcommon-x11-0 mesa-vulkan-drivers
           export XDG_RUNTIME_DIR="$(mktemp -d)"
-          WGPU_BACKEND=vulkan timeout 60s xvfb-run -a -s '-screen 0 1280x900x24' ./target/release/motif-studio --smoke-window | tee native-window.log
+          WGPU_BACKEND=vulkan timeout 60s xvfb-run -a -s '-screen 0 1280x900x24' ./target/release/motif-studio --capture-window spectral-desk.png | tee native-window.log
           grep -F 'MOTIF_WINDOW_SMOKE_FRAMES=8' native-window.log
+          grep -F 'MOTIF_CAPTURE=' native-window.log
       - name: Start and verify the real Windows studio window
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $env:WGPU_BACKEND = "dx12"
-          python -c "import pathlib, subprocess; app=pathlib.Path('target/release/motif-studio.exe').resolve(); r=subprocess.run([app, '--smoke-window'], timeout=60, capture_output=True, text=True); print(r.stdout); print(r.stderr); r.check_returncode(); assert 'MOTIF_WINDOW_SMOKE_FRAMES=8' in r.stdout"
+          python -c "import pathlib, subprocess; app=pathlib.Path('extracted-euphonia/motif-studio.exe').resolve(); r=subprocess.run([app, '--capture-window', 'spectral-desk.png'], timeout=60, capture_output=True, text=True); print(r.stdout); print(r.stderr); r.check_returncode(); assert 'MOTIF_WINDOW_SMOKE_FRAMES=8' in r.stdout and 'MOTIF_CAPTURE=' in r.stdout"
+      - name: Verify captured image is a real workbench frame
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import struct
+          data = Path("spectral-desk.png").read_bytes()
+          assert data[:8] == bytes.fromhex("89504e470d0a1a0a")
+          width, height = struct.unpack(">II", data[16:24])
+          assert width >= 800 and height >= 500 and len(data) > 15_000
+          PY
+      - name: Save actual workbench screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectral-desk-${{ runner.os }}
+          path: spectral-desk.png
+          if-no-files-found: error
+      - name: Save unsigned Windows engineering preview
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: euphonia-windows-x64-preview
+          path: euphonia-preview/
+          if-no-files-found: error
