@@ -66,3 +66,13 @@ Linux needs X11 (or XWayland); Windows uses a supported WGPU adapter. CI verifie
 ### Distribution and evidence
 
 The v8.0.0-alpha.1 Windows engineering preview contains separate native Studio, offline audio CLI and legacy terminal executables beside the rulebook, examples, original assets and third-party notices. The Windows workflow opens the exact executable extracted from the ZIP, renders a fixture and captures its actual WGPU surface; Linux captures its own surface under Xvfb. Package and per-file checksums identify the tested bytes. Hosted graphics and offline PCM checks do not establish physical audio output, RTX performance or a full interactive session. No official tag or release is created.
+
+## Prism Listening: from a score to observable sound
+
+```sh
+cargo run --locked --release --bin motif-audio -- analyze afterglow.wav
+```
+
+The analyzer reads bounded PCM16 WAV through the existing decoder. It produces up to 176 min/max envelope points per channel over the entire waveform, plus approximate spectral power from at most twelve evenly placed 2,048-point Hann-windowed FFTs. The spectrum taps signal at representative windows rather than analyzing every moment. It removes local DC, sums power separately across channels, and reports aggregate bands, a spectral centroid and a strongest bin (neither is a claim about the fundamental pitch). Silence reports no peak. The workbench draws the envelope and spectral evidence after generating any mix or solo, including a true Afterglow render in the captured preview. No metric scores artistic quality. Onset, meter, local LLM feedback, and physical audio verification remain separate work.
+
+The [first qualified Windows preview](https://github.com/ShamelesAbyss/MotifAI/actions/runs/49025720921/artifacts/16638807906) is commit `fe343102f26aa828b1556986ef156abdc33de521`; its portable ZIP SHA-256 is `24fe33c27c139194ca4c9be0293bb8b2f27544e80d7928a7f8a1d15e4a80ffec`. The first Windows screenshot in the README is actual WGPU output from that same build. Subsequent waveform screenshots are labeled separately; this is still not an official release.

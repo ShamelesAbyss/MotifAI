@@ -9,8 +9,9 @@ use std::{
 use anyhow::{ensure, Context, Result};
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use strudel_forge::{
-    audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, AudioEvidence, RATE},
+    audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, RATE},
     score::Score,
+    spectral::{observe, Observation},
 };
 
 const AFTERGLOW: &str = include_str!("../../examples/scores/afterglow.json");
@@ -32,9 +33,9 @@ struct Studio {
     selected: usize,
     seed: u64,
     show_code: bool,
-    result: Option<mpsc::Receiver<Result<(PathBuf, AudioEvidence), String>>>,
+    result: Option<mpsc::Receiver<Result<(PathBuf, Observation), String>>>,
     last_wav: Option<PathBuf>,
-    last_audio: Option<AudioEvidence>,
+    last_audio: Option<Observation>,
     smoke_frames: Option<u8>,
     capture_path: Option<PathBuf>,
 }
@@ -116,10 +117,10 @@ impl Studio {
         self.result = Some(rx);
         self.status = "Rendering a snapshot of the current score…".into();
         std::thread::spawn(move || {
-            let task = || -> Result<(PathBuf, AudioEvidence)> {
+            let task = || -> Result<(PathBuf, Observation)> {
                 let pcm = score.render(RATE, name.as_deref())?.pcm;
                 let bytes = wav_stereo(pcm);
-                let evidence = inspect(&bytes)?;
+                let evidence = observe(&bytes)?;
                 write_new(&path, &bytes)?;
                 Ok((path, evidence))
             };
@@ -411,7 +412,8 @@ impl eframe::App for Studio {
                     playback::stop();
                     self.status = "Playback stopped.".into();
                 }
-                if let Some(audio) = &self.last_audio {
+                if let Some(observation) = &self.last_audio {
+                    let audio = &observation.level;
                     ui.add_space(8.0);
                     let clips: u64 = audio.channels.iter().map(|c| c.clipped_samples).sum();
                     ui.label(
@@ -422,6 +424,7 @@ impl eframe::App for Studio {
                         .monospace()
                         .color(CYAN),
                     );
+                    draw_observation(ui, observation);
                     for (index, channel) in audio.channels.iter().enumerate() {
                         ui.add(
                             egui::ProgressBar::new(channel.peak as f32)
@@ -450,6 +453,59 @@ impl eframe::App for Studio {
                 ctx.request_repaint_after(Duration::from_millis(40));
             }
         }
+    }
+}
+
+fn draw_observation(ui: &mut egui::Ui, evidence: &Observation) {
+    let (canvas, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 112.0), Sense::hover());
+    let p = ui.painter_at(canvas);
+    p.rect_filled(canvas, 9.0, INK);
+    let plot = canvas.shrink2(Vec2::new(12.0, 7.0));
+    let h = plot.height() / evidence.waveform.len() as f32;
+    for (channel, points) in evidence.waveform.iter().enumerate() {
+        let center = plot.top() + (channel as f32 + 0.5) * h;
+        p.line_segment(
+            [
+                Pos2::new(plot.left(), center),
+                Pos2::new(plot.right(), center),
+            ],
+            Stroke::new(1.0_f32, LINE),
+        );
+        let color = if channel == 0 { VIOLET } else { CYAN };
+        for (i, a) in points.iter().enumerate() {
+            let x = plot.left()
+                + plot.width() * i as f32 / (points.len().saturating_sub(1)).max(1) as f32;
+            let y0 = center - a.max * 0.45 * h;
+            let y1 = (center - a.min * 0.45 * h).max(y0 + 1.0);
+            p.line_segment(
+                [Pos2::new(x, y0), Pos2::new(x, y1)],
+                Stroke::new(1.0_f32, color),
+            );
+        }
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Spectral power");
+        for band in &evidence.bands {
+            ui.label(
+                RichText::new(format!(
+                    "{:.0}–{:.0} Hz: {:.1}%",
+                    band.low_hz,
+                    band.high_hz,
+                    100.0 * band.power_fraction
+                ))
+                .small()
+                .color(AMBER),
+            );
+        }
+    });
+    if let Some(centroid) = evidence.centroid_hz {
+        ui.small(format!(
+            "Spectral centroid {:.0} Hz · {} sampled windows · not a pitch or quality score",
+            centroid, evidence.spectral_windows
+        ));
+    } else {
+        ui.small("No non-DC signal in the sampled spectrum.");
     }
 }
 
@@ -576,6 +632,13 @@ fn main() -> Result<()> {
                 }
             }
             let mut studio = Studio::new(smoke)?;
+            if capture.is_some() {
+                let render = studio.score.render(RATE, None)?;
+                studio.last_audio = Some(observe(&wav_stereo(render.pcm))?);
+                studio.status =
+                    "Showing the built-in Afterglow render. No files or audio devices were opened."
+                        .into();
+            }
             studio.capture_path = capture;
             Ok(Box::new(studio))
         }),

@@ -6,6 +6,7 @@ use strudel_forge::audio::{
 
 const HELP: &str = "motif-audio render-fixture OUTPUT.wav\n\
 motif-audio inspect INPUT.wav\n\
+motif-audio analyze INPUT.wav\n\
 motif-audio render-score SCORE.json OUTPUT.wav\n\
 motif-audio render-track SCORE.json TRACK OUTPUT.wav\n\
 motif-audio export-midi SCORE.json OUTPUT.mid\n\
@@ -27,6 +28,9 @@ fn run() -> Result<()> {
         [command, path] if command == "inspect" => {
             serde_json::to_value(inspect(&read_bounded(Path::new(path), MAX_WAV_BYTES)?)?)?
         }
+        [command, path] if command == "analyze" => serde_json::to_value(
+            strudel_forge::spectral::observe(&read_bounded(Path::new(path), MAX_WAV_BYTES)?)?,
+        )?,
         [command, source, path] if command == "render-score" => {
             render_score(Path::new(source), Path::new(path), None)?
         }

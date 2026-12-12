@@ -39,7 +39,7 @@ struct Running {
     clips: u64,
 }
 
-pub fn inspect(bytes: &[u8]) -> Result<AudioEvidence> {
+pub(crate) fn parse_pcm(bytes: &[u8]) -> Result<(u32, usize, &[u8])> {
     ensure!(
         bytes.len() as u64 <= MAX_WAV_BYTES,
         "WAV exceeds the inspection size limit"
@@ -98,6 +98,12 @@ pub fn inspect(bytes: &[u8]) -> Result<AudioEvidence> {
         !pcm.is_empty() && pcm.len() % stride == 0,
         "expected complete, nonempty audio frames"
     );
+    Ok((rate, count, pcm))
+}
+
+pub fn inspect(bytes: &[u8]) -> Result<AudioEvidence> {
+    let (rate, count, pcm) = parse_pcm(bytes)?;
+    let stride = count * 2;
     let frames = (pcm.len() / stride) as u64;
     let n = frames as f64;
     let mut running = [Running::default(); 2];

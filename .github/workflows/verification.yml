@@ -94,6 +94,12 @@ jobs:
           def call(*args):
               return json.loads(subprocess.check_output([binary, *args], timeout=20))
           rendered = call("render-score", score, mix)
+          analysis = call("analyze", mix)
+          assert analysis["level"] == rendered["audio"]
+          assert len(analysis["waveform"]) == 2 and all(len(c) == 176 for c in analysis["waveform"])
+          assert analysis["spectral_windows"] == 12 and analysis["strongest_bin_hz"] > 0
+          assert abs(sum(b["power_fraction"] for b in analysis["bands"]) - 1) < 1e-8
+          (output / "spectral-evidence.json").write_text(json.dumps(analysis, indent=2) + "\n", encoding="utf-8")
           isolated = call("render-track", score, "Glass", stem)
           assert rendered["audio"] == call("inspect", mix)
           assert isolated["audio"] == call("inspect", stem)
