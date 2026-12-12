@@ -11,7 +11,8 @@ motif-audio render-score SCORE.json OUTPUT.wav\n\
 motif-audio render-track SCORE.json TRACK OUTPUT.wav\n\
 motif-audio export-midi SCORE.json OUTPUT.mid\n\
 motif-audio vary-score SCORE.json TRACK SEED OUTPUT.json\n\
-motif-audio compare-score SCORE.json TRACK SEED";
+motif-audio compare-score SCORE.json TRACK SEED\n\
+motif-audio compose-local MODEL BRIEF.txt OUTPUT.json";
 
 fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -58,6 +59,18 @@ fn run() -> Result<()> {
                 seed,
                 &std::sync::atomic::AtomicBool::new(false),
             )?)?
+        }
+        [command, model, brief, output] if command == "compose-local" => {
+            let model = model.to_str().context("model name must be valid UTF-8")?;
+            let brief = String::from_utf8(read_bounded(Path::new(brief), 2_000)?)
+                .context("brief must be valid UTF-8")?;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let score = runtime.block_on(strudel_forge::local_composer::compose(model, &brief))?;
+            write_new(Path::new(output), &serde_json::to_vec_pretty(&score)?)?;
+            serde_json::json!({"bars": score.length_ticks / 3840, "bpm": score.bpm,
+                "tracks": score.tracks.len()})
         }
         [command, source, name, seed, output] if command == "vary-score" => {
             let name = name.to_str().context("track name must be valid UTF-8")?;

@@ -15,6 +15,7 @@ use strudel_forge::{
     audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, RATE},
     listening::{compare, Study},
     local_composer::compose,
+    project::Project,
     score::Score,
     spectral::{observe, Observation},
 };
@@ -132,6 +133,9 @@ impl LocalComposer {
 struct Studio {
     score: Score,
     composer: LocalComposer,
+    project_open: bool,
+    project_path: String,
+    project_title: String,
     draft: String,
     source_path: String,
     output_path: String,
@@ -153,6 +157,9 @@ impl Studio {
         Ok(Self {
             score: parse_score(AFTERGLOW.as_bytes())?,
             composer: LocalComposer::default(),
+            project_open: false,
+            project_path: String::new(),
+            project_title: "Afterglow".into(),
             draft: AFTERGLOW.into(),
             source_path: String::new(),
             output_path: "afterglow-preview".into(),
@@ -168,6 +175,54 @@ impl Studio {
             smoke_frames: smoke.then_some(0),
             capture_path: None,
         })
+    }
+
+    fn project_panel(&mut self, ctx: &egui::Context) {
+        if !self.project_open {
+            return;
+        }
+        let mut open = self.project_open;
+        egui::Window::new("Project snapshots").open(&mut open).default_width(420.0).show(ctx, |ui| {
+            ui.label("Save the score, selected track and groove seed in one portable snapshot. To make a new revision, choose a new filename.");
+            ui.label("Snapshot path (e.g. Afterglow-02.euphonia.json)");
+            ui.text_edit_singleline(&mut self.project_path);
+            ui.label("Project title");
+            ui.text_edit_singleline(&mut self.project_title);
+            if ui.button("Save new snapshot").clicked() {
+                let result = (|| -> Result<()> {
+                    let score = parse_score(self.draft.as_bytes())?;
+                    let selected = self.selected.min(score.tracks.len() - 1);
+                    let project = Project::new(self.project_title.trim().into(), selected, self.seed, score)?;
+                    project.save_new(Path::new(self.project_path.trim()))
+                })();
+                self.status = result.map_or_else(|e| format!("{e:#}"), |_| "Snapshot saved without changing existing files.".into());
+            }
+            ui.separator();
+            ui.small("Opening a snapshot replaces unsaved editor changes. It does not modify any file.");
+            if ui.add_enabled(self.result.is_none() && self.pending_study.is_none(),
+                egui::Button::new("Open snapshot in editor")).clicked() {
+                let result = (|| -> Result<()> {
+                    let project = Project::open(Path::new(self.project_path.trim()))?;
+                    let draft = serde_json::to_string_pretty(&project.score)?;
+                    #[cfg(target_os = "windows")]
+                    if self.last_wav.is_some() {
+                        playback::stop();
+                    }
+                    self.last_wav = None;
+                    self.last_audio = None;
+                    self.study = None;
+                    self.project_title = project.title;
+                    self.score = project.score;
+                    self.draft = draft;
+                    self.selected = project.selected_track;
+                    self.seed = project.groove_seed;
+                    Ok(())
+                })();
+                self.status = result.map_or_else(|e| format!("{e:#}"), |_| "Score, track and seed restored.".into());
+            }
+            ui.label(&self.status);
+        });
+        self.project_open = open;
     }
 
     fn apply(&mut self) -> Result<()> {
@@ -509,6 +564,7 @@ impl eframe::App for Studio {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.poll_render(ctx);
         self.poll_study(ctx);
+        self.project_panel(ctx);
         if let Some(score) = self.composer.panel(ctx) {
             match serde_json::to_string_pretty(&score) {
                 Ok(draft) => {
@@ -535,6 +591,9 @@ impl eframe::App for Studio {
                             .monospace()
                             .color(CYAN),
                     );
+                    if ui.button("Project…").clicked() {
+                        self.project_open = true;
+                    }
                     if ui.button("Local Composer…").clicked() {
                         self.composer.open = true;
                     }
@@ -829,6 +888,22 @@ mod playback {
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     if let [command, output] = args.as_slice() {
+        if command == "--verify-project-snapshot" {
+            let studio = Studio::new(false)?;
+            let project = Project::new("Afterglow revision".to_owned(), 2, 7311, studio.score)?;
+            let path = Path::new(output);
+            project.save_new(path)?;
+            let restored = Project::open(path)?;
+            ensure!(
+                restored.title == project.title
+                    && restored.selected_track == 2
+                    && restored.groove_seed == 7311
+                    && serde_json::to_vec(&restored.score)? == serde_json::to_vec(&project.score)?,
+                "project did not round-trip"
+            );
+            println!("MOTIF_PROJECT_SNAPSHOT_VERIFIED=1");
+            return Ok(());
+        }
         if command == "--verify-offline" {
             let mut studio = Studio::new(false)?;
             let count = studio.score.vary_track("Glass", 7301, RATE)?;
@@ -853,7 +928,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

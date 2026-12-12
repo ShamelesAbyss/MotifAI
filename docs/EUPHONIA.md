@@ -95,3 +95,20 @@ Open **Local Composer** in the studio header. Start Ollama independently, supply
 The schema describes four to eight 4/4 bars: a scale, tempo, one chord and eight melody slots per bar, including explicit rests. The studio converts a validated plan into a deterministic three-track score with a Glass melody, Reed triads and Tide bass. Unknown fields, missing melody, invalid notes, incomplete output and oversized responses are rejected. A completed request only displays a draft summary. **Replace editor with draft** is a separate action after reviewing that summary; it changes the in-memory score only. Save existing unsaved edits before replacing them. WAV, stems, MIDI and Listening Lab use the existing offline paths after adoption.
 
 Tests exercise a mock loopback server, HTTP/schema boundaries, pitch and timing, and real WAV synthesis and MIDI output from a fixture. Those tests establish the request and score contract, not the reliability or taste of any actual model. A real model run remains a separate acceptance step. See Ollama's [structured outputs](https://docs.ollama.com/capabilities/structured-outputs) and [Generate API](https://docs.ollama.com/api/generate).
+
+
+## Keepsake: portable project snapshots
+
+In the native workbench, open **Project…**, name the arrangement, enter a new snapshot filename and click **Save new snapshot**. A snapshot includes the validated score, project title, active track and groove seed. To continue that arrangement later, open the same file from **Project…**. Opening it replaces the in-memory editor only after the entire file validates. A malformed, oversized or newer-format file leaves the current work intact. No prompt, audio binaries, credentials or external paths are included.
+
+A save flushes a complete staging file beside the destination before publishing under the requested name without replacing existing data. This works on filesystems that support hard links, such as normal NTFS and Linux volumes; use one of those when saving to removable media fails. A process interruption before publication can leave a hidden `.euphonia-stage-*` folder; the `snapshot.json` inside may be recoverable by opening it after validation. Previous snapshots are never altered. There is no automatic save, historical revision pruning or guarantee against hardware power loss.
+
+CLI access to the optional, unchanged loopback composer is also available for a repeatable real-model check, once an installed local Ollama model has been selected:
+
+```sh
+motif-audio compose-local YOUR_LOCAL_MODEL brief.txt draft.json
+motif-audio render-score draft.json draft.wav
+motif-audio analyze draft.wav
+```
+
+The CLI exports only a new file. Using these commands does not download a model or run generated code.

@@ -202,11 +202,11 @@ jobs:
           python scripts/package_preview.py target/release
           $archive = Get-Item euphonia-preview/*.zip
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath extracted-euphonia
-      - name: Verify studio executable’s offline render path
+      - name: Verify exact studio executable renders and reopens a project
         shell: bash
         run: |
           python - <<'PY'
-          import os, pathlib, subprocess, tempfile, wave
+          import json, os, pathlib, subprocess, tempfile, wave
 
           suffix = ".exe" if os.name == "nt" else ""
           prefix = "extracted-euphonia/" if os.name == "nt" else "target/release/"
@@ -218,6 +218,16 @@ jobs:
               with wave.open(str(output), "rb") as wav:
                   assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()) == (2, 2, 48000, 500870)
               assert subprocess.run([app, "--verify-offline", output], timeout=30, capture_output=True).returncode != 0
+              project = pathlib.Path(tmp) / "afterglow.euphonia.json"
+              snapshot = [app, "--verify-project-snapshot", project]
+              assert "MOTIF_PROJECT_SNAPSHOT_VERIFIED=1" in subprocess.check_output(snapshot, timeout=30, text=True)
+              original = project.read_bytes()
+              packed = json.loads(original)
+              assert (packed["format"], packed["version"], packed["selected_track"], packed["groove_seed"]) == ("euphonia-project", 1, 2, 7311)
+              assert len(packed["score"]["tracks"]) == 3
+              assert subprocess.run(snapshot, timeout=30, capture_output=True).returncode != 0
+              assert project.read_bytes() == original
+              assert not list(pathlib.Path(tmp).glob(".euphonia-stage-*"))
           PY
       - name: Start and verify the real Linux studio window
         if: runner.os == 'Linux'
