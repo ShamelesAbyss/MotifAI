@@ -14,6 +14,7 @@ use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, V
 use strudel_forge::{
     audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, RATE},
     listening::{compare, Study},
+    local_composer::compose,
     score::Score,
     spectral::{observe, Observation},
 };
@@ -34,8 +35,103 @@ struct PendingStudy {
     result: mpsc::Receiver<Result<Study, String>>,
 }
 
+#[derive(Default)]
+struct LocalComposer {
+    open: bool,
+    model: String,
+    brief: String,
+    status: String,
+    pending: Option<mpsc::Receiver<Result<Score, String>>>,
+    result: Option<Score>,
+}
+
+impl LocalComposer {
+    fn start(&mut self) -> Result<()> {
+        let (model, brief) = (self.model.clone(), self.brief.clone());
+        let (send, recv) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("local-composer".into())
+            .spawn(move || {
+                let result = (|| -> Result<Score> {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()?;
+                    rt.block_on(compose(&model, &brief))
+                })()
+                .map_err(|e| format!("{e:#}"));
+                let _ = send.send(result);
+            })?;
+        self.result = None;
+        self.pending = Some(recv);
+        self.status = "Waiting for local Ollama (up to 90 seconds).".into();
+        Ok(())
+    }
+
+    fn panel(&mut self, ctx: &egui::Context) -> Option<Score> {
+        if let Some(pending) = &self.pending {
+            match pending.try_recv() {
+                Ok(Ok(score)) => {
+                    self.status = format!(
+                        "Validated draft: {} bars at {} BPM. Your score is unchanged.",
+                        score.length_ticks / 3840,
+                        score.bpm
+                    );
+                    self.result = Some(score);
+                    self.pending = None;
+                }
+                Ok(Err(error)) => {
+                    self.status = error;
+                    self.pending = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.status = "Local composition worker stopped.".into();
+                    self.pending = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(175))
+                }
+            }
+        }
+        if !self.open {
+            return None;
+        }
+        let mut open = self.open;
+        let mut adopt = false;
+        egui::Window::new("Local Composer").open(&mut open).default_width(420.0).show(ctx, |ui| {
+            ui.label("Optional: enter an installed Ollama model and ask for a 4–8 bar arrangement. MotifAI sends only your brief and the model name to Ollama on this PC. Pick a local model, not a cloud-backed model, to keep the brief on this machine.");
+            ui.add_enabled_ui(self.pending.is_none(), |ui| {
+                ui.label("Installed model name");
+                ui.add(egui::TextEdit::singleline(&mut self.model).char_limit(100).hint_text("Exact model:tag"));
+                ui.label("Composition brief");
+                ui.add(egui::TextEdit::multiline(&mut self.brief).char_limit(2000).desired_rows(3));
+                if ui.button("Request local draft").clicked() {
+                    if let Err(error) = self.start() {
+                        self.status = format!("{error:#}");
+                    }
+                }
+            });
+            ui.label(&self.status);
+            if let Some(score) = &self.result {
+                for track in &score.tracks {
+                    ui.label(format!("{}: {} notes", track.name, track.notes.len()));
+                }
+                ui.small("This loads the draft into the editor. Save any unsaved work first. No files are overwritten.");
+                adopt = ui.button("Replace editor with draft").clicked();
+            }
+        });
+        self.open = open;
+        if adopt {
+            self.open = false;
+            self.result.take()
+        } else {
+            None
+        }
+    }
+}
+
 struct Studio {
     score: Score,
+    composer: LocalComposer,
     draft: String,
     source_path: String,
     output_path: String,
@@ -56,6 +152,7 @@ impl Studio {
     fn new(smoke: bool) -> Result<Self> {
         Ok(Self {
             score: parse_score(AFTERGLOW.as_bytes())?,
+            composer: LocalComposer::default(),
             draft: AFTERGLOW.into(),
             source_path: String::new(),
             output_path: "afterglow-preview".into(),
@@ -412,6 +509,17 @@ impl eframe::App for Studio {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.poll_render(ctx);
         self.poll_study(ctx);
+        if let Some(score) = self.composer.panel(ctx) {
+            match serde_json::to_string_pretty(&score) {
+                Ok(draft) => {
+                    self.draft = draft;
+                    self.score = score;
+                    self.selected = 0;
+                    self.status = "Local draft loaded in the editor. No files were changed.".into();
+                }
+                Err(e) => self.status = format!("Could not load local draft: {e:#}"),
+            }
+        }
         if self.capture_path.is_some() {
             self.capture_frame(ctx);
         }
@@ -427,6 +535,9 @@ impl eframe::App for Studio {
                             .monospace()
                             .color(CYAN),
                     );
+                    if ui.button("Local Composer…").clicked() {
+                        self.composer.open = true;
+                    }
                 });
             });
         egui::SidePanel::left("tracks")

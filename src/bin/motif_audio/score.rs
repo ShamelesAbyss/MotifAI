@@ -25,7 +25,7 @@ pub struct Score {
 #[serde(deny_unknown_fields)]
 pub struct Track {
     pub name: String,
-    instrument: Instrument,
+    pub(crate) instrument: Instrument,
     pub gain: u8,
     pub pan: i8,
     pub notes: Vec<Note>,
@@ -33,7 +33,7 @@ pub struct Track {
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Instrument {
+pub(crate) enum Instrument {
     Sine,
     Glass,
     Reed,
