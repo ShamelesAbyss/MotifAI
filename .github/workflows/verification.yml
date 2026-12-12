@@ -107,6 +107,45 @@ jobs:
           measurements = {"mix": rendered, "glass": isolated}
           (output / "measurements.json").write_text(json.dumps(measurements, indent=2) + "\n", encoding="utf-8")
           (output / "afterglow.json").write_bytes(score.read_bytes())
+          variant = output / "afterglow-variation.json"
+          duplicate = output / "repeat.json"
+          groove = call("vary-score", score, "Glass", "7301", variant)
+          assert groove["notes_varied"] > 0
+          assert groove == call("vary-score", score, "Glass", "7301", duplicate)
+          assert variant.read_bytes() == duplicate.read_bytes()
+          duplicate.unlink()
+          original_score = json.loads(score.read_bytes())
+          variant_score = json.loads(variant.read_bytes())
+          assert original_score["tracks"][1:] == variant_score["tracks"][1:]
+          assert [n["midi"] for n in original_score["tracks"][0]["notes"]] == [n["midi"] for n in variant_score["tracks"][0]["notes"]]
+          variation = output / "afterglow-variation.wav"
+          alternate = call("render-score", variant, variation)
+          assert alternate["over_range_samples"] == 0
+          assert alternate["audio"]["frames"] == rendered["audio"]["frames"]
+          assert variation.read_bytes() != mix.read_bytes()
+          base_midi = output / "afterglow.mid"
+          variation_midi = output / "afterglow-variation.mid"
+          call("export-midi", score, base_midi)
+          call("export-midi", variant, variation_midi)
+          def midi_tracks(data):
+              assert data[:14] == bytes.fromhex("4d546864000000060001000403c0")
+              chunks = []
+              offset = 14
+              while offset < len(data):
+                  assert data[offset:offset+4] == b"MTrk"
+                  size = int.from_bytes(data[offset+4:offset+8], "big")
+                  end = offset + 8 + size
+                  assert end <= len(data) and data[end-3:end] == bytes.fromhex("ff2f00")
+                  chunks.append(data[offset+8:end])
+                  offset = end
+              assert offset == len(data) and len(chunks) == 4
+              return chunks
+          first = midi_tracks(base_midi.read_bytes())
+          second = midi_tracks(variation_midi.read_bytes())
+          assert first[0] == second[0] and first[2:] == second[2:] and first[1] != second[1]
+          measurements["variation"] = alternate
+          measurements["groove"] = groove
+          (output / "measurements.json").write_text(json.dumps(measurements, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(measurements, indent=2))
           PY
       - name: Save listening preview and measurements

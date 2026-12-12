@@ -2,14 +2,17 @@
 use std::f64::consts::TAU;
 
 use anyhow::{ensure, Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+#[path = "midi.rs"]
+mod midi;
 
 const PPQ: u64 = 960;
 const MAX_NOTES: usize = 2_048;
 const MAX_DURATION_SECONDS: u64 = 30;
 const MAX_VOICE_FRAMES: u64 = 8_000_000;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Score {
     version: u8,
@@ -18,7 +21,7 @@ pub struct Score {
     tracks: Vec<Track>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Track {
     name: String,
@@ -28,7 +31,7 @@ struct Track {
     notes: Vec<Note>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Instrument {
     Sine,
@@ -36,7 +39,7 @@ enum Instrument {
     Reed,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Note {
     tick: u32,
@@ -56,7 +59,7 @@ fn frame_at(tick: u32, bpm: u16, rate: u32) -> u64 {
 }
 
 impl Score {
-    pub fn render(&self, rate: u32, solo: Option<&str>) -> Result<Rendered> {
+    fn validate(&self, rate: u32) -> Result<u64> {
         ensure!((8_000..=96_000).contains(&rate), "unsupported render rate");
         ensure!(self.version == 1, "unsupported Motif Score version {}", self.version);
         ensure!((30..=300).contains(&self.bpm), "bpm must be 30–300");
@@ -82,6 +85,50 @@ impl Score {
                 ensure!(voice_frames <= MAX_VOICE_FRAMES, "score exceeds the polyphonic render budget");
             }
         }
+        Ok(length)
+    }
+
+    pub fn to_midi(&self, rate: u32) -> Result<Vec<u8>> {
+        midi::encode(self, rate)
+    }
+
+    pub fn vary_track(&mut self, name: &str, seed: u64, rate: u32) -> Result<usize> {
+        self.validate(rate)?;
+        let track = self.tracks.iter_mut().find(|track| track.name == name).context("unknown track")?;
+        let mut rng = seed;
+        let mut changed = 0;
+        for i in 0..track.notes.len() {
+            let original = &track.notes[i];
+            let beat_tick = PPQ as u32;
+            let start = original.tick;
+            let end = start + original.length;
+            let cell_start = start / beat_tick * beat_tick;
+            let cell_end = (cell_start + beat_tick).min(self.length_ticks);
+            // These are local groove changes, never a rewrite of sustained harmony.
+            if end > cell_end || original.length >= beat_tick {
+                continue;
+            }
+            let offset = (next(&mut rng) % 121) as i64 - 60;
+            let velocity_shift = (next(&mut rng) % 17) as i16 - 8;
+            let candidate = (i64::from(start) + offset)
+                .clamp(i64::from(cell_start), i64::from(cell_end - original.length)) as u32;
+            let collision = track.notes.iter().enumerate().any(|(j, n)| {
+                j != i && n.midi == original.midi &&
+                    candidate < n.tick + n.length && n.tick < candidate + original.length
+            });
+            let note = &mut track.notes[i];
+            let tick = if collision { start } else { candidate };
+            let velocity = (i16::from(note.velocity) + velocity_shift).clamp(1, 127) as u8;
+            changed += usize::from(tick != note.tick || velocity != note.velocity);
+            note.tick = tick;
+            note.velocity = velocity;
+        }
+        self.validate(rate)?;
+        Ok(changed)
+    }
+
+    pub fn render(&self, rate: u32, solo: Option<&str>) -> Result<Rendered> {
+        let length = self.validate(rate)?;
         if let Some(name) = solo {
             ensure!(self.tracks.iter().any(|t| t.name == name), "unknown track {name:?}");
         }
@@ -128,6 +175,15 @@ impl Score {
     }
 }
 
+fn next(state: &mut u64) -> u64 {
+    // SplitMix64. Specified wrapping arithmetic keeps variants reproducible.
+    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut v = *state;
+    v = (v ^ (v >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    v = (v ^ (v >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    v ^ (v >> 31)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +225,23 @@ mod tests {
         score.length_ticks = u32::MAX;
         assert!(score.render(48_000, None).is_err());
         assert!(serde_json::from_str::<Note>(r#"{"tick":0,"length":100,"midi":40,"velocity":90,"javascript":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn groove_variant_is_reproducible_and_preserves_other_tracks_and_harmony() {
+        let mut left = score();
+        let mut right = score();
+        let original = score();
+        assert_eq!(left.vary_track("lead", 31, 48_000).unwrap(), 1);
+        assert_eq!(left.vary_track("missing", 31, 48_000).unwrap_err().to_string(), "unknown track");
+        right.vary_track("lead", 31, 48_000).unwrap();
+        assert_eq!(serde_json::to_string(&left).unwrap(), serde_json::to_string(&right).unwrap());
+        assert_eq!(serde_json::to_string(&left.tracks[1]).unwrap(), serde_json::to_string(&original.tracks[1]).unwrap());
+        let note = &left.tracks[0].notes[0];
+        assert_eq!(note.midi, original.tracks[0].notes[0].midi);
+        assert_eq!(note.length, original.tracks[0].notes[0].length);
+        assert_eq!(note.tick / PPQ as u32, original.tracks[0].notes[0].tick / PPQ as u32);
+        assert_eq!(left.length_ticks, original.length_ticks);
     }
 
     #[test]

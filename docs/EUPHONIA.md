@@ -40,3 +40,15 @@ cargo run --locked --release --bin motif-audio -- render-track examples/scores/a
 Motif Score JSON v1 is data, not Strudel or runnable code. It supports an integer BPM, 960 ticks per quarter note, a fixed playback length, and up to 16 named tracks. Instruments are `sine`, `glass`, and `reed`; track gain is 0–100 and pan −100 to +100. Notes use integer start ticks, positive durations, MIDI pitch 0–127 and velocity 1–127. Unknown fields, unsupported versions, duplicate track names, over-budget scores, and out-of-range events are errors. Bounds: 30 seconds, 2,048 notes, 8 million total note frames and 512 KiB source.
 
 Note starts and ends are rounded to the nearest frame using integer arithmetic. Isolated tracks keep the full score length and original pan, with no normalization; they line up with exported mixes. The report shows above-full-scale samples separately from PCM samples at the rail. Exports require new filenames. No external instrument assets, model calls, generated JavaScript or playback devices are used. This does not yet translate Strudel. Listening previews and comparison measurements from locked CI are available under the exact workflow run’s artifacts, not as an official release.
+
+## Counterpoint: portable MIDI and reproducible groove variants
+
+```sh
+cargo run --locked --release --bin motif-audio -- export-midi examples/scores/afterglow.json afterglow.mid
+cargo run --locked --release --bin motif-audio -- vary-score examples/scores/afterglow.json Glass 7301 afterglow-variation.json
+cargo run --locked --release --bin motif-audio -- render-score afterglow-variation.json afterglow-variation.wav
+```
+
+MIDI export writes a format-1 SMF with a conductor tempo track and one track per instrument. It retains note timing, velocities, track names and approximations for General MIDI instrument, volume and pan; playback timbre will depend on the instrument used by your DAW and will not necessarily match MotifAI's synthesis. MIDI channel ten is reserved; export supports at most 15 melodic tracks. Overlapping occurrences of the same pitch on a track fail explicitly rather than silently cutting the wrong note. The native WAV renderer can still render those overlaps. [MIDI Association specifications](https://midi.org/specifications) provide the interchange reference.
+
+Groove variation works on one named track only. It adjusts near-grid timing and velocity on notes contained in a single beat, keeps pitches, durations and unaffected tracks intact, and does not shift notes into same-pitch collisions. A seed reproduces edits without a model or audio feedback loop. The original score is never overwritten. The workflow compares both variations with the same seed, validates their rendered lengths and separately checks MIDI structure. This is a controllable variation tool, not a claim of improved taste or trained musical intelligence.

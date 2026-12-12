@@ -194,7 +194,9 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
 const HELP: &str = "motif-audio render-fixture OUTPUT.wav\n\
 motif-audio inspect INPUT.wav\n\
 motif-audio render-score SCORE.json OUTPUT.wav\n\
-motif-audio render-track SCORE.json TRACK OUTPUT.wav";
+motif-audio render-track SCORE.json TRACK OUTPUT.wav\n\
+motif-audio export-midi SCORE.json OUTPUT.mid\n\
+motif-audio vary-score SCORE.json TRACK SEED OUTPUT.json";
 
 fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -218,15 +220,31 @@ fn run() -> Result<()> {
         [command, source, name, path] if command == "render-track" => {
             render_score(Path::new(source), Path::new(path), Some(name.to_str().context("track name must be valid UTF-8")?))?
         }
+        [command, source, output] if command == "export-midi" => {
+            let bytes = read_score(Path::new(source))?.to_midi(RATE)?;
+            write_new(Path::new(output), &bytes)?;
+            serde_json::json!({"format": 1, "bytes": bytes.len()})
+        }
+        [command, source, name, seed, output] if command == "vary-score" => {
+            let name = name.to_str().context("track name must be valid UTF-8")?;
+            let seed = seed.to_str().context("seed must be an unsigned integer")?.parse::<u64>()?;
+            let mut score = read_score(Path::new(source))?;
+            let changed = score.vary_track(name, seed, RATE)?;
+            write_new(Path::new(output), &serde_json::to_vec_pretty(&score)?)?;
+            serde_json::json!({"track": name, "seed": seed, "notes_varied": changed})
+        }
         _ => bail!("usage:\n{HELP}"),
     };
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
 }
 
+fn read_score(source: &Path) -> Result<score::Score> {
+    serde_json::from_slice(&read_bounded(source, MAX_SCORE_BYTES)?).context("invalid Motif Score JSON")
+}
+
 fn render_score(source: &Path, output: &Path, solo: Option<&str>) -> Result<serde_json::Value> {
-    let score: score::Score = serde_json::from_slice(&read_bounded(source, MAX_SCORE_BYTES)?)
-        .context("invalid Motif Score JSON")?;
+    let score = read_score(source)?;
     let rendered = score.render(RATE, solo)?;
     let wav = wav_stereo(rendered.pcm);
     let evidence = inspect(&wav)?;
