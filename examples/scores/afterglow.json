@@ -1,0 +1,343 @@
+{
+  "version": 1,
+  "bpm": 92,
+  "length_ticks": 15360,
+  "tracks": [
+    {
+      "name": "Glass",
+      "instrument": "glass",
+      "gain": 30,
+      "pan": -38,
+      "notes": [
+        {
+          "tick": 0,
+          "length": 420,
+          "midi": 60,
+          "velocity": 99
+        },
+        {
+          "tick": 480,
+          "length": 350,
+          "midi": 83,
+          "velocity": 65
+        },
+        {
+          "tick": 960,
+          "length": 350,
+          "midi": 64,
+          "velocity": 81
+        },
+        {
+          "tick": 1440,
+          "length": 420,
+          "midi": 72,
+          "velocity": 95
+        },
+        {
+          "tick": 1920,
+          "length": 350,
+          "midi": 76,
+          "velocity": 68
+        },
+        {
+          "tick": 2400,
+          "length": 350,
+          "midi": 71,
+          "velocity": 78
+        },
+        {
+          "tick": 2880,
+          "length": 420,
+          "midi": 60,
+          "velocity": 87
+        },
+        {
+          "tick": 3360,
+          "length": 350,
+          "midi": 69,
+          "velocity": 55
+        },
+        {
+          "tick": 3840,
+          "length": 420,
+          "midi": 57,
+          "velocity": 99
+        },
+        {
+          "tick": 4320,
+          "length": 350,
+          "midi": 79,
+          "velocity": 65
+        },
+        {
+          "tick": 4800,
+          "length": 350,
+          "midi": 60,
+          "velocity": 81
+        },
+        {
+          "tick": 5280,
+          "length": 420,
+          "midi": 69,
+          "velocity": 95
+        },
+        {
+          "tick": 5760,
+          "length": 350,
+          "midi": 72,
+          "velocity": 68
+        },
+        {
+          "tick": 6240,
+          "length": 350,
+          "midi": 67,
+          "velocity": 78
+        },
+        {
+          "tick": 6720,
+          "length": 420,
+          "midi": 57,
+          "velocity": 87
+        },
+        {
+          "tick": 7200,
+          "length": 350,
+          "midi": 65,
+          "velocity": 55
+        },
+        {
+          "tick": 7680,
+          "length": 420,
+          "midi": 60,
+          "velocity": 99
+        },
+        {
+          "tick": 8160,
+          "length": 350,
+          "midi": 79,
+          "velocity": 65
+        },
+        {
+          "tick": 8640,
+          "length": 350,
+          "midi": 64,
+          "velocity": 81
+        },
+        {
+          "tick": 9120,
+          "length": 420,
+          "midi": 71,
+          "velocity": 95
+        },
+        {
+          "tick": 9600,
+          "length": 350,
+          "midi": 76,
+          "velocity": 68
+        },
+        {
+          "tick": 10080,
+          "length": 350,
+          "midi": 67,
+          "velocity": 78
+        },
+        {
+          "tick": 10560,
+          "length": 420,
+          "midi": 60,
+          "velocity": 87
+        },
+        {
+          "tick": 11040,
+          "length": 350,
+          "midi": 67,
+          "velocity": 55
+        },
+        {
+          "tick": 11520,
+          "length": 420,
+          "midi": 59,
+          "velocity": 99
+        },
+        {
+          "tick": 12000,
+          "length": 350,
+          "midi": 81,
+          "velocity": 65
+        },
+        {
+          "tick": 12480,
+          "length": 350,
+          "midi": 62,
+          "velocity": 81
+        },
+        {
+          "tick": 12960,
+          "length": 420,
+          "midi": 72,
+          "velocity": 95
+        },
+        {
+          "tick": 13440,
+          "length": 350,
+          "midi": 74,
+          "velocity": 68
+        },
+        {
+          "tick": 13920,
+          "length": 350,
+          "midi": 69,
+          "velocity": 78
+        },
+        {
+          "tick": 14400,
+          "length": 420,
+          "midi": 59,
+          "velocity": 87
+        },
+        {
+          "tick": 14880,
+          "length": 350,
+          "midi": 67,
+          "velocity": 55
+        }
+      ]
+    },
+    {
+      "name": "Reed",
+      "instrument": "reed",
+      "gain": 17,
+      "pan": 37,
+      "notes": [
+        {
+          "tick": 160,
+          "length": 3350,
+          "midi": 60,
+          "velocity": 76
+        },
+        {
+          "tick": 160,
+          "length": 3350,
+          "midi": 64,
+          "velocity": 76
+        },
+        {
+          "tick": 160,
+          "length": 3350,
+          "midi": 71,
+          "velocity": 76
+        },
+        {
+          "tick": 4000,
+          "length": 3350,
+          "midi": 57,
+          "velocity": 76
+        },
+        {
+          "tick": 4000,
+          "length": 3350,
+          "midi": 60,
+          "velocity": 76
+        },
+        {
+          "tick": 4000,
+          "length": 3350,
+          "midi": 67,
+          "velocity": 76
+        },
+        {
+          "tick": 7840,
+          "length": 3350,
+          "midi": 60,
+          "velocity": 76
+        },
+        {
+          "tick": 7840,
+          "length": 3350,
+          "midi": 64,
+          "velocity": 76
+        },
+        {
+          "tick": 7840,
+          "length": 3350,
+          "midi": 67,
+          "velocity": 76
+        },
+        {
+          "tick": 11680,
+          "length": 3350,
+          "midi": 59,
+          "velocity": 76
+        },
+        {
+          "tick": 11680,
+          "length": 3350,
+          "midi": 62,
+          "velocity": 76
+        },
+        {
+          "tick": 11680,
+          "length": 3350,
+          "midi": 69,
+          "velocity": 76
+        }
+      ]
+    },
+    {
+      "name": "Tide",
+      "instrument": "sine",
+      "gain": 22,
+      "pan": 0,
+      "notes": [
+        {
+          "tick": 0,
+          "length": 1780,
+          "midi": 45,
+          "velocity": 108
+        },
+        {
+          "tick": 1920,
+          "length": 1420,
+          "midi": 45,
+          "velocity": 77
+        },
+        {
+          "tick": 3840,
+          "length": 1780,
+          "midi": 41,
+          "velocity": 108
+        },
+        {
+          "tick": 5760,
+          "length": 1420,
+          "midi": 41,
+          "velocity": 77
+        },
+        {
+          "tick": 7680,
+          "length": 1780,
+          "midi": 48,
+          "velocity": 108
+        },
+        {
+          "tick": 9600,
+          "length": 1420,
+          "midi": 43,
+          "velocity": 77
+        },
+        {
+          "tick": 11520,
+          "length": 1780,
+          "midi": 43,
+          "velocity": 108
+        },
+        {
+          "tick": 13440,
+          "length": 1420,
+          "midi": 43,
+          "velocity": 77
+        }
+      ]
+    }
+  ]
+}

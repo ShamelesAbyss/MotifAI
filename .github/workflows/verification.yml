@@ -75,6 +75,46 @@ jobs:
               assert wav.read_bytes() == original
               print(json.dumps(synth, indent=2))
           PY
+      - name: Render and verify an editable score and aligned stem
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          suffix = ".exe" if os.name == "nt" else ""
+          binary = Path("target/release/motif-audio" + suffix).resolve()
+          score = Path("examples/scores/afterglow.json").resolve()
+          output = Path("euphonia-listening")
+          output.mkdir()
+          mix = output / "afterglow.wav"
+          stem = output / "afterglow-glass.wav"
+          def call(*args):
+              return json.loads(subprocess.check_output([binary, *args], timeout=20))
+          rendered = call("render-score", score, mix)
+          isolated = call("render-track", score, "Glass", stem)
+          assert rendered["audio"] == call("inspect", mix)
+          assert isolated["audio"] == call("inspect", stem)
+          assert rendered["audio"]["frames"] == isolated["audio"]["frames"] == 500870
+          assert rendered["over_range_samples"] == isolated["over_range_samples"] == 0
+          assert all(c["rms"] > 0.01 and c["clipped_samples"] == 0 for c in rendered["audio"]["channels"])
+          assert mix.read_bytes() != stem.read_bytes()
+          bad = output / "should-not-exist.wav"
+          failure = subprocess.run([binary, "render-track", score, "Missing", bad], capture_output=True, timeout=20)
+          assert failure.returncode and not bad.exists()
+          measurements = {"mix": rendered, "glass": isolated}
+          (output / "measurements.json").write_text(json.dumps(measurements, indent=2) + "\n", encoding="utf-8")
+          (output / "afterglow.json").write_bytes(score.read_bytes())
+          print(json.dumps(measurements, indent=2))
+          PY
+      - name: Save listening preview and measurements
+        uses: actions/upload-artifact@v4
+        with:
+          name: afterglow-${{ runner.os }}
+          path: euphonia-listening/
+          if-no-files-found: error
       - name: Report existing format drift without altering the baseline
         shell: bash
         run: |

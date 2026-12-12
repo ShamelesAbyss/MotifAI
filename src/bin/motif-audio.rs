@@ -5,6 +5,11 @@ use std::{env, fs::OpenOptions, io::{Read, Write}, path::Path};
 use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
 
+#[path = "motif_audio/score.rs"]
+mod score;
+
+const MAX_SCORE_BYTES: u64 = 512 * 1024;
+
 const RATE: u32 = 48_000;
 const MAX_WAV_BYTES: u64 = 64 * 1024 * 1024;
 const TAU: f64 = std::f64::consts::TAU;
@@ -166,39 +171,71 @@ fn fixture() -> Vec<u8> {
     }))
 }
 
-fn file_evidence(path: &Path) -> Result<AudioEvidence> {
+fn read_bounded(path: &Path, cap: u64) -> Result<Vec<u8>> {
+    // Reject special files before open; verify again on the opened handle.
+    ensure!(std::fs::metadata(path)?.is_file(), "expected a regular input file");
     let file = std::fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
-    ensure!(file.metadata()?.is_file(), "expected a regular WAV file");
+    let meta = file.metadata()?;
+    ensure!(meta.is_file() && meta.len() <= cap, "input is not a regular file or exceeds the size limit");
     let mut bytes = Vec::new();
-    file.take(MAX_WAV_BYTES + 1).read_to_end(&mut bytes)?;
-    inspect(&bytes)
+    file.take(cap + 1).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= cap, "input exceeds the size limit");
+    Ok(bytes)
 }
 
+fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut output = OpenOptions::new().write(true).create_new(true).open(path)
+        .with_context(|| format!("create {} without replacing existing files", path.display()))?;
+    output.write_all(bytes)?;
+    output.sync_all()?;
+    Ok(())
+}
+
+const HELP: &str = "motif-audio render-fixture OUTPUT.wav\n\
+motif-audio inspect INPUT.wav\n\
+motif-audio render-score SCORE.json OUTPUT.wav\n\
+motif-audio render-track SCORE.json TRACK OUTPUT.wav";
+
 fn run() -> Result<()> {
-    let mut args = env::args_os().skip(1);
-    let command = args.next().and_then(|s| s.into_string().ok());
-    if let Some("--help" | "-h") = command.as_deref() {
-        println!("motif-audio render-fixture OUTPUT.wav\nmotif-audio inspect INPUT.wav");
-        return Ok(());
-    }
-    let path = args.next().context("usage: motif-audio <render-fixture|inspect> FILE.wav")?;
-    ensure!(args.next().is_none(), "expected exactly one WAV path");
-    let path = Path::new(&path);
-    let evidence = match command.as_deref() {
-        Some("render-fixture") => {
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    let report = match args.as_slice() {
+        [command] if command == "--help" || command == "-h" => {
+            println!("{HELP}");
+            return Ok(());
+        }
+        [command, path] if command == "render-fixture" => {
             let bytes = fixture();
             let evidence = inspect(&bytes)?;
-            let mut output = OpenOptions::new().write(true).create_new(true).open(path)
-                .with_context(|| format!("create {} without replacing existing files", path.display()))?;
-            output.write_all(&bytes)?;
-            output.sync_all()?;
-            evidence
+            write_new(Path::new(path), &bytes)?;
+            serde_json::to_value(evidence)?
         }
-        Some("inspect") => file_evidence(path)?,
-        _ => bail!("usage: motif-audio <render-fixture|inspect> FILE.wav"),
+        [command, path] if command == "inspect" => {
+            serde_json::to_value(inspect(&read_bounded(Path::new(path), MAX_WAV_BYTES)?)?)?
+        }
+        [command, source, path] if command == "render-score" => {
+            render_score(Path::new(source), Path::new(path), None)?
+        }
+        [command, source, name, path] if command == "render-track" => {
+            render_score(Path::new(source), Path::new(path), Some(name.to_str().context("track name must be valid UTF-8")?))?
+        }
+        _ => bail!("usage:\n{HELP}"),
     };
-    println!("{}", serde_json::to_string_pretty(&evidence)?);
+    println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
+}
+
+fn render_score(source: &Path, output: &Path, solo: Option<&str>) -> Result<serde_json::Value> {
+    let score: score::Score = serde_json::from_slice(&read_bounded(source, MAX_SCORE_BYTES)?)
+        .context("invalid Motif Score JSON")?;
+    let rendered = score.render(RATE, solo)?;
+    let wav = wav_stereo(rendered.pcm);
+    let evidence = inspect(&wav)?;
+    write_new(output, &wav)?;
+    Ok(serde_json::json!({
+        "track": solo,
+        "over_range_samples": rendered.over_range_samples,
+        "audio": evidence,
+    }))
 }
 
 fn main() -> Result<()> {

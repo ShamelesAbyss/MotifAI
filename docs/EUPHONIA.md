@@ -27,3 +27,16 @@ The original fixture uses six overlapping panned, enveloped additive notes and p
 1. Record actual Windows/Linux test counts and fixture levels from exact-commit CI.
 2. Build a bounded, inspectable note-event score and native renderer with frame-accurate scheduling and an honest Strudel subset boundary. Verify timing and reject unsupported syntax rather than playing an incorrect translation.
 3. Build non-destructive project saves, then a creative workbench on top of tested transport and score contracts. Compare offline render performance separately from physical playback and model inference.
+
+## Afterglow: editable note scores and individual tracks
+
+[Afterglow](../examples/scores/afterglow.json) is an original four-bar miniature. Glass leads with shifting eight-note figures, Reed holds the harmony, and Tide anchors the bass.
+
+```sh
+cargo run --locked --release --bin motif-audio -- render-score examples/scores/afterglow.json afterglow.wav
+cargo run --locked --release --bin motif-audio -- render-track examples/scores/afterglow.json Glass afterglow-glass.wav
+```
+
+Motif Score JSON v1 is data, not Strudel or runnable code. It supports an integer BPM, 960 ticks per quarter note, a fixed playback length, and up to 16 named tracks. Instruments are `sine`, `glass`, and `reed`; track gain is 0–100 and pan −100 to +100. Notes use integer start ticks, positive durations, MIDI pitch 0–127 and velocity 1–127. Unknown fields, unsupported versions, duplicate track names, over-budget scores, and out-of-range events are errors. Bounds: 30 seconds, 2,048 notes, 8 million total note frames and 512 KiB source.
+
+Note starts and ends are rounded to the nearest frame using integer arithmetic. Isolated tracks keep the full score length and original pan, with no normalization; they line up with exported mixes. The report shows above-full-scale samples separately from PCM samples at the rail. Exports require new filenames. No external instrument assets, model calls, generated JavaScript or playback devices are used. This does not yet translate Strudel. Listening previews and comparison measurements from locked CI are available under the exact workflow run’s artifacts, not as an official release.
