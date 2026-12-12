@@ -168,3 +168,33 @@ One recorded Linux run rendered 102 events and 870,858 frames per palette. Maxim
 Open the built-in **Amethyst Return** demo without Ollama, or load a score from JSON. Click a note in the piano roll to open its controls: start and length in ticks, MIDI pitch, and velocity. **Apply note** validates the requested edit before changing the arrangement. **Add note** starts at the end of the selection (or at tick zero); **Remove note** removes only the selected note. **Undo note edit** restores the previous arrangement only while that edit is still the last change. Pending raw JSON must be applied before editing visually. No action writes to the source file. Save a new snapshot or export the revised arrangement directly to Strudel, WAV or MIDI.
 
 The Windows and Linux native-package smoke modifies exactly one note, validates its isolation, rolls it back, then asks the packaged CLI to export the edited score to Strudel. The startup sample remains Afterglow. The Windows ZIP also includes the tested Mosaic plan and generated Amethyst Return score.
+
+### Alpha.2 CPU regression comparison
+
+Compared the immediate pre-edit commit `26883bb` against review build `23542cb`, using locked optimized CLI binaries in the same isolated Linux x86-64 cloud VM (AMD EPYC 9V74 host model). One warmup per build and score; 12 timed pairs with alternating build order; fresh temporary WAVs. The result includes CLI startup and local file I/O, not speakers. Output WAV hashes matched before and after for each identical input.
+
+| Fixture | Render median before → after | Analyze median before → after |
+| --- | ---: | ---: |
+| Afterglow, 500,870 frames | 72.04 → 71.10 ms | 7.91 → 7.97 ms |
+| Amethyst Return, 822,857 frames | 116.79 → 117.96 ms | 10.60 → 11.06 ms |
+
+The observed medians were close. The short run had noisy tails (the 12-sample p95 is the sample maximum), so it does not establish an optimization win or an absence of all regression. [Comparison script](../scripts/compare_render.py) reproduces the same method with your own binaries. No GPU DSP was involved; the UI renderer uses WGPU, while CPU synthesis keeps the audio pipeline portable. Physical RTX 4070, interactive latency, and audio-device benchmarks were not measured.
+
+### Connected architecture
+
+```mermaid
+flowchart LR
+    Brief[Explicit local prompt] --> Ollama[Loopback Ollama]
+    Ollama --> Plan[Bounded note or Mosaic plan]
+    Plan --> Score[Validated shared Rust score]
+    Editor[Native note editor] <--> Score
+    Project[Versioned project snapshots] <--> Score
+    Score --> CPU[CPU PCM mix and stems]
+    Score --> MIDI[MIDI export]
+    CPU --> Evidence[Waveform, spectral view and take comparison]
+    Score --> Code[Deterministic Strudel source]
+    Code --> Browser[User-initiated live coding in Strudel]
+    Terminal[Original Rust terminal workflows] --> Browser
+```
+
+Only the browser executes the Strudel interchange script. The native editor works from bounded data and does not interpret arbitrary Strudel input. A reverse path could cover deterministic static note literals with a conservative allowlist and exact-time fixtures; arbitrary JavaScript, LFOs, samples, random functions and nonlinear pattern transformations have no reliable general inverse to a finite Motif Score, so this preview does not offer silent or approximate import.
