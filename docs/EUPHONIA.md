@@ -76,3 +76,13 @@ cargo run --locked --release --bin motif-audio -- analyze afterglow.wav
 The analyzer reads bounded PCM16 WAV through the existing decoder. It produces up to 176 min/max envelope points per channel over the entire waveform, plus approximate spectral power from at most twelve evenly placed 2,048-point Hann-windowed FFTs. The spectrum taps signal at representative windows rather than analyzing every moment. It removes local DC, sums power separately across channels, and reports aggregate bands, a spectral centroid and a strongest bin (neither is a claim about the fundamental pitch). Silence reports no peak. The workbench draws the envelope and spectral evidence after generating any mix or solo, including a true Afterglow render in the captured preview. No metric scores artistic quality. Onset, meter, local LLM feedback, and physical audio verification remain separate work.
 
 The [first qualified Windows preview](https://github.com/ShamelesAbyss/MotifAI/actions/runs/49025720921/artifacts/16638807906) is commit `fe343102f26aa828b1556986ef156abdc33de521`; its portable ZIP SHA-256 is `24fe33c27c139194ca4c9be0293bb8b2f27544e80d7928a7f8a1d15e4a80ffec`. The first Windows screenshot in the README is actual WGPU output from that same build. Subsequent waveform screenshots are labeled separately; this is still not an official release.
+
+## Listening Lab: compare four takes without choosing for the composer
+
+```sh
+cargo run --locked --release --bin motif-audio -- compare-score examples/scores/afterglow.json Glass 7301
+```
+
+The lab renders the current mix and three seeded groove variations of one named track. Each take is measured from rendered PCM: peak, RMS, crest factor, spectral centroid, strongest FFT bin and over-range samples. It advises if the mix clips or peaks above a −3 dBFS review target, but never changes gain or ranks musical quality. Identical inputs and seeds repeat inside a build; it does not claim cross-platform bit identity.
+
+In Spectral Desk, **Compare groove takes** works on a snapshot off the render thread. **Cancel comparison** stops between takes. If the source changed, stale results cannot be used. **Use take** applies the selected groove to the in-memory editor only; audio rendering and file exports remain explicit. Adopt a take, render to a new filename, then preview on Windows or open the WAV in your own player. It does not call Ollama, write Engram memory, or pretend to have trained on the result.

@@ -10,7 +10,8 @@ motif-audio analyze INPUT.wav\n\
 motif-audio render-score SCORE.json OUTPUT.wav\n\
 motif-audio render-track SCORE.json TRACK OUTPUT.wav\n\
 motif-audio export-midi SCORE.json OUTPUT.mid\n\
-motif-audio vary-score SCORE.json TRACK SEED OUTPUT.json";
+motif-audio vary-score SCORE.json TRACK SEED OUTPUT.json\n\
+motif-audio compare-score SCORE.json TRACK SEED";
 
 fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -43,6 +44,20 @@ fn run() -> Result<()> {
             let bytes = read_score(Path::new(source))?.to_midi(RATE)?;
             write_new(Path::new(output), &bytes)?;
             serde_json::json!({"format": 1, "bytes": bytes.len()})
+        }
+        [command, source, name, seed] if command == "compare-score" => {
+            let track = name.to_str().context("track name must be valid UTF-8")?;
+            let seed = seed
+                .to_str()
+                .context("seed must be an unsigned integer")?
+                .parse::<u64>()?;
+            let score = read_score(Path::new(source))?;
+            serde_json::to_value(strudel_forge::listening::compare(
+                &score,
+                track,
+                seed,
+                &std::sync::atomic::AtomicBool::new(false),
+            )?)?
         }
         [command, source, name, seed, output] if command == "vary-score" => {
             let name = name.to_str().context("track name must be valid UTF-8")?;

@@ -99,6 +99,16 @@ jobs:
           assert len(analysis["waveform"]) == 2 and all(len(c) == 176 for c in analysis["waveform"])
           assert analysis["spectral_windows"] == 12 and analysis["strongest_bin_hz"] > 0
           assert abs(sum(b["power_fraction"] for b in analysis["bands"]) - 1) < 1e-8
+          original = score.read_bytes()
+          study = call("compare-score", score, "Glass", "7301")
+          assert study == call("compare-score", score, "Glass", "7301")
+          assert [t["seed"] for t in study["takes"]] == [None, 7301, 7302, 7303]
+          assert study["takes"][0]["notes_varied"] == 0
+          assert all(t["notes_varied"] > 0 for t in study["takes"][1:])
+          assert all(t["over_range_samples"] == 0 for t in study["takes"])
+          assert study["takes"][0]["centroid_hz"] == analysis["centroid_hz"]
+          assert score.read_bytes() == original
+          (output / "listening-study.json").write_text(json.dumps(study, indent=2) + "\n", encoding="utf-8")
           (output / "spectral-evidence.json").write_text(json.dumps(analysis, indent=2) + "\n", encoding="utf-8")
           isolated = call("render-track", score, "Glass", stem)
           assert rendered["audio"] == call("inspect", mix)

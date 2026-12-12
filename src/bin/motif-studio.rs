@@ -2,7 +2,10 @@
 use std::{
     env,
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
     time::Duration,
 };
 
@@ -10,6 +13,7 @@ use anyhow::{ensure, Context, Result};
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use strudel_forge::{
     audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, RATE},
+    listening::{compare, Study},
     score::Score,
     spectral::{observe, Observation},
 };
@@ -24,6 +28,12 @@ const CYAN: Color32 = Color32::from_rgb(104, 219, 228);
 const AMBER: Color32 = Color32::from_rgb(247, 184, 128);
 const PALETTE: [Color32; 3] = [VIOLET, CYAN, AMBER];
 
+struct PendingStudy {
+    snapshot: String,
+    cancel: Arc<AtomicBool>,
+    result: mpsc::Receiver<Result<Study, String>>,
+}
+
 struct Studio {
     score: Score,
     draft: String,
@@ -34,6 +44,8 @@ struct Studio {
     seed: u64,
     show_code: bool,
     result: Option<mpsc::Receiver<Result<(PathBuf, Observation), String>>>,
+    pending_study: Option<PendingStudy>,
+    study: Option<(String, Study)>,
     last_wav: Option<PathBuf>,
     last_audio: Option<Observation>,
     smoke_frames: Option<u8>,
@@ -52,6 +64,8 @@ impl Studio {
             seed: 7301,
             show_code: false,
             result: None,
+            pending_study: None,
+            study: None,
             last_wav: None,
             last_audio: None,
             smoke_frames: smoke.then_some(0),
@@ -150,6 +164,143 @@ impl Studio {
                     ctx.request_repaint_after(Duration::from_millis(50))
                 }
             }
+        }
+    }
+
+    fn start_study(&mut self) -> Result<()> {
+        self.apply()?;
+        let score = self.score.clone();
+        let track = score.tracks[self.selected].name.clone();
+        let snapshot = self.draft.clone();
+        let seed = self.seed;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = cancel.clone();
+        let (tx, result) = mpsc::channel();
+        self.study = None;
+        self.pending_study = Some(PendingStudy {
+            snapshot,
+            cancel,
+            result,
+        });
+        self.status = format!("Measuring the original and three {track} groove takes…");
+        std::thread::spawn(move || {
+            let _ = tx.send(compare(&score, &track, seed, &stop).map_err(|e| format!("{e:#}")));
+        });
+        Ok(())
+    }
+
+    fn poll_study(&mut self, ctx: &egui::Context) {
+        let Some(pending) = self.pending_study.take() else {
+            return;
+        };
+        match pending.result.try_recv() {
+            Ok(Ok(study))
+                if !pending.cancel.load(Ordering::Relaxed) && self.draft == pending.snapshot =>
+            {
+                self.status = "Listening study ready. Nothing was changed.".into();
+                self.study = Some((pending.snapshot, study));
+            }
+            Ok(Ok(_)) => {
+                self.status =
+                    "Comparison discarded because it was cancelled or the score changed.".into()
+            }
+            Ok(Err(error)) => self.status = error,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.status = "The listening worker stopped unexpectedly.".into()
+            }
+            Err(mpsc::TryRecvError::Empty) => {
+                self.pending_study = Some(pending);
+                ctx.request_repaint_after(Duration::from_millis(50));
+            }
+        }
+    }
+
+    fn listening_panel(&mut self, ui: &mut egui::Ui) {
+        let mut adopt = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    self.pending_study.is_none(),
+                    egui::Button::new("Compare groove takes"),
+                )
+                .clicked()
+            {
+                if let Err(e) = self.start_study() {
+                    self.status = format!("{e:#}");
+                }
+            }
+            if let Some(pending) = &self.pending_study {
+                if ui.button("Cancel comparison").clicked() {
+                    pending.cancel.store(true, Ordering::Relaxed);
+                    self.status = "Stopping after the current render…".into();
+                }
+            }
+        });
+        if let Some((snapshot, study)) = &self.study {
+            if snapshot != &self.draft {
+                self.study = None;
+                return;
+            }
+            ui.label(
+                RichText::new(format!("LISTENING STUDY · {}", study.track))
+                    .monospace()
+                    .color(CYAN),
+            );
+            ui.small(study.ranking);
+            egui::Grid::new("listening-study-grid")
+                .striped(true)
+                .show(ui, |ui| {
+                    for heading in [
+                        "Take",
+                        "Notes varied",
+                        "Peak (dBFS)",
+                        "Centroid (Hz)",
+                        "Over-range",
+                        "",
+                    ] {
+                        ui.strong(heading);
+                    }
+                    ui.end_row();
+                    for take in &study.takes {
+                        ui.label(
+                            take.seed
+                                .map_or_else(|| "Original".into(), |seed| seed.to_string()),
+                        );
+                        ui.label(take.notes_varied.to_string());
+                        ui.label(
+                            take.peak_dbfs
+                                .map_or_else(|| "silent".into(), |n| format!("{n:.1}")),
+                        );
+                        ui.label(
+                            take.centroid_hz
+                                .map_or_else(|| "—".into(), |n| format!("{n:.0}")),
+                        );
+                        let over = ui.label(take.over_range_samples.to_string());
+                        if let Some(advice) = take.headroom_advice {
+                            over.on_hover_text(advice);
+                        }
+                        if let Some(seed) = take.seed {
+                            if ui.button("Use take").clicked() {
+                                adopt = Some((study.track.clone(), seed));
+                            }
+                        } else {
+                            ui.label("Source");
+                        }
+                        ui.end_row();
+                    }
+                });
+        }
+        if let Some((track, seed)) = adopt {
+            let result = (|| -> Result<()> {
+                self.apply()?;
+                self.score.vary_track(&track, seed, RATE)?;
+                self.sync_editor()
+            })();
+            self.study = None;
+            self.status = result.map_or_else(
+                |e| format!("{e:#}"),
+                |_| format!("Take {seed} loaded in the editor. The source file was not changed."),
+            );
         }
     }
 
@@ -260,6 +411,7 @@ impl Studio {
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.poll_render(ctx);
+        self.poll_study(ctx);
         if self.capture_path.is_some() {
             self.capture_frame(ctx);
         }
@@ -412,6 +564,8 @@ impl eframe::App for Studio {
                     playback::stop();
                     self.status = "Playback stopped.".into();
                 }
+                ui.separator();
+                self.listening_panel(ui);
                 if let Some(observation) = &self.last_audio {
                     let audio = &observation.level;
                     ui.add_space(8.0);
@@ -635,6 +789,10 @@ fn main() -> Result<()> {
             if capture.is_some() {
                 let render = studio.score.render(RATE, None)?;
                 studio.last_audio = Some(observe(&wav_stereo(render.pcm))?);
+                studio.study = Some((
+                    studio.draft.clone(),
+                    compare(&studio.score, "Glass", 7301, &AtomicBool::new(false))?,
+                ));
                 studio.status =
                     "Showing the built-in Afterglow render. No files or audio devices were opened."
                         .into();
