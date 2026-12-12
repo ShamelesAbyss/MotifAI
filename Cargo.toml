@@ -14,3 +14,12 @@ serde_json = "1.0"
 base64 = "0.22"
 open = "5.3"
 anyhow = "1.0"
+eframe = { version = "=0.32.3", optional = true, default-features = false, features = ["default_fonts", "wgpu", "x11", "accesskit"] }
+
+[features]
+native-studio = ["dep:eframe"]
+
+[[bin]]
+name = "motif-studio"
+path = "src/bin/motif-studio.rs"
+required-features = ["native-studio"]

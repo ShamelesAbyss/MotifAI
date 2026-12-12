@@ -52,3 +52,13 @@ cargo run --locked --release --bin motif-audio -- render-score afterglow-variati
 MIDI export writes a format-1 SMF with a conductor tempo track and one track per instrument. It retains note timing, velocities, track names and approximations for General MIDI instrument, volume and pan; playback timbre will depend on the instrument used by your DAW and will not necessarily match MotifAI's synthesis. MIDI channel ten is reserved; export supports at most 15 melodic tracks. Overlapping occurrences of the same pitch on a track fail explicitly rather than silently cutting the wrong note. The native WAV renderer can still render those overlaps. [MIDI Association specifications](https://midi.org/specifications) provide the interchange reference.
 
 Groove variation works on one named track only. It adjusts near-grid timing and velocity on notes contained in a single beat, keeps pitches, durations and unaffected tracks intact, and does not shift notes into same-pitch collisions. A seed reproduces edits without a model or audio feedback loop. The original score is never overwritten. The workflow compares both variations with the same seed, validates their rendered lengths and separately checks MIDI structure. This is a controllable variation tool, not a claim of improved taste or trained musical intelligence.
+
+## Spectral Desk: native visual workspace
+
+The optional eframe/WGPU desktop binary uses the same validated Rust note model and PCM/MIDI exporter as the CLI. It loads the built-in Afterglow score and displays its tracks over a piano roll. You can select a note's track, adjust tempo, gain and pan, load a local Motif Score JSON file, edit and validate source, branch a seeded groove, and export a new score, MIDI, mix or selected stem. WAV rendering runs off the UI thread and the last render displays measured peaks and clipping. Playback currently opens the explicitly selected system audio player; there is no embedded playback or timing guarantee about an audio device. The native desk does not execute Strudel, reach Ollama or access the network. The previous terminal and browser workflow remains separate and is still selected by the default Cargo command.
+
+```sh
+cargo run --locked --release --features native-studio --bin motif-studio
+```
+
+Linux needs X11 (or XWayland); Windows uses a supported WGPU adapter. CI verifies the actual native process on both systems and qualifies the opening window separately from offline rendering. Software graphics results do not establish performance on a physical GPU. This is development work, not an official release.

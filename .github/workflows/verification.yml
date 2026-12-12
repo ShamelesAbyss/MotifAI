@@ -162,3 +162,51 @@ jobs:
           fi
       - name: Run Clippy diagnostics
         run: cargo clippy --locked --workspace --all-targets
+  native-studio:
+    name: Native Studio (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build optional locked WGPU workbench
+        run: cargo build --locked --release --features native-studio --bin motif-studio
+      - name: Verify studio executable’s offline render path
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, pathlib, subprocess, tempfile, wave
+
+          suffix = ".exe" if os.name == "nt" else ""
+          app = pathlib.Path("target/release/motif-studio" + suffix).resolve()
+          with tempfile.TemporaryDirectory() as tmp:
+              output = pathlib.Path(tmp) / "before-window.wav"
+              result = subprocess.check_output([app, "--verify-offline", output], timeout=30, text=True)
+              assert "MOTIF_OFFLINE_VERIFIED=500870" in result
+              with wave.open(str(output), "rb") as wav:
+                  assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()) == (2, 2, 48000, 500870)
+              assert subprocess.run([app, "--verify-offline", output], timeout=30, capture_output=True).returncode != 0
+          PY
+      - name: Start and verify the real Linux studio window
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth mesa-vulkan-drivers
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          WGPU_BACKEND=vulkan timeout 60s xvfb-run -a -s '-screen 0 1280x900x24' ./target/release/motif-studio --smoke-window | tee native-window.log
+          grep -F 'MOTIF_WINDOW_SMOKE_FRAMES=8' native-window.log
+      - name: Start and verify the real Windows studio window
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:WGPU_BACKEND = "dx12"
+          python -c "import pathlib, subprocess; app=pathlib.Path('target/release/motif-studio.exe').resolve(); r=subprocess.run([app, '--smoke-window'], timeout=60, check=True, capture_output=True, text=True); print(r.stdout); print(r.stderr); assert 'MOTIF_WINDOW_SMOKE_FRAMES=8' in r.stdout"

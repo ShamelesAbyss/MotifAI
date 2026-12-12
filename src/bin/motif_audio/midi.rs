@@ -5,7 +5,10 @@ use super::{Instrument, Score, PPQ};
 
 pub(super) fn encode(score: &Score, rate: u32) -> Result<Vec<u8>> {
     score.validate(rate)?;
-    ensure!(score.tracks.len() <= 15, "MIDI export supports 15 melodic tracks (channel 10 is reserved)");
+    ensure!(
+        score.tracks.len() <= 15,
+        "MIDI export supports 15 melodic tracks (channel 10 is reserved)"
+    );
     let mut file = Vec::new();
     file.extend(b"MThd");
     file.extend(6_u32.to_be_bytes());
@@ -33,9 +36,9 @@ pub(super) fn encode(score: &Score, rate: u32) -> Result<Vec<u8>> {
         vlq(&mut data, track.name.len() as u32)?;
         data.extend(track.name.as_bytes());
         let program = match track.instrument {
-            Instrument::Sine => 80,  // GM lead; not a native synth timbre promise.
-            Instrument::Glass => 9,  // Glockenspiel.
-            Instrument::Reed => 20,  // Reed organ.
+            Instrument::Sine => 80, // GM lead; not a native synth timbre promise.
+            Instrument::Glass => 9, // Glockenspiel.
+            Instrument::Reed => 20, // Reed organ.
         };
         let volume = (u16::from(track.gain) * 127 + 50) / 100;
         let pan = ((i16::from(track.pan) + 100) * 127 + 100) / 200;
@@ -46,7 +49,11 @@ pub(super) fn encode(score: &Score, rate: u32) -> Result<Vec<u8>> {
         let mut sounding = [false; 128];
         for (tick, on, key, velocity) in events {
             let active = &mut sounding[usize::from(key)];
-            ensure!(!on || !*active, "overlapping MIDI pitch {key} in {:?}; shorten one of the notes before export", track.name);
+            ensure!(
+                !on || !*active,
+                "overlapping MIDI pitch {key} in {:?}; shorten one of the notes before export",
+                track.name
+            );
             *active = on;
             vlq(&mut data, tick - last_tick)?;
             data.extend([(if on { 0x90 } else { 0x80 }) | channel, key, velocity]);
@@ -73,7 +80,10 @@ fn end_track(track: &mut Vec<u8>, tail: u32) -> Result<()> {
 }
 
 fn vlq(output: &mut Vec<u8>, mut value: u32) -> Result<()> {
-    ensure!(value <= 0x0fff_ffff, "MIDI delta exceeds the four-byte limit");
+    ensure!(
+        value <= 0x0fff_ffff,
+        "MIDI delta exceeds the four-byte limit"
+    );
     let mut encoded = [0; 4];
     let mut first = 3;
     encoded[first] = (value & 127) as u8;
@@ -94,10 +104,13 @@ mod tests {
     use crate::score::Note;
 
     fn score() -> Score {
-        serde_json::from_str(r#"{"version":1,"bpm":120,"length_ticks":1920,"tracks":[
+        serde_json::from_str(
+            r#"{"version":1,"bpm":120,"length_ticks":1920,"tracks":[
             {"name":"Bells","instrument":"glass","gain":30,"pan":0,
               "notes":[{"tick":0,"length":960,"midi":69,"velocity":95},
-                       {"tick":960,"length":480,"midi":69,"velocity":88}]}]}"#).unwrap()
+                       {"tick":960,"length":480,"midi":69,"velocity":88}]}]}"#,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -106,14 +119,22 @@ mod tests {
         assert_eq!(&b[..14], b"MThd\0\0\0\x06\0\x01\0\x02\x03\xc0");
         assert!(b.windows(6).any(|v| v == [0xff, 0x51, 3, 0x07, 0xa1, 0x20]));
         assert!(b.windows(6).any(|v| v == [0x80, 69, 0, 0, 0x90, 69]));
-        assert_eq!(&b[b.len()-5..], &[0x83, 0x60, 0xff, 0x2f, 0]);
+        assert_eq!(&b[b.len() - 5..], &[0x83, 0x60, 0xff, 0x2f, 0]);
     }
 
     #[test]
     fn rejects_ambiguous_same_pitch_overlap() {
         let mut s = score();
-        s.tracks[0].notes.push(Note { tick: 240, length: 480, midi: 69, velocity: 70 });
-        assert!(encode(&s, 48_000).unwrap_err().to_string().contains("overlapping MIDI pitch"));
+        s.tracks[0].notes.push(Note {
+            tick: 240,
+            length: 480,
+            midi: 69,
+            velocity: 70,
+        });
+        assert!(encode(&s, 48_000)
+            .unwrap_err()
+            .to_string()
+            .contains("overlapping MIDI pitch"));
     }
 
     #[test]

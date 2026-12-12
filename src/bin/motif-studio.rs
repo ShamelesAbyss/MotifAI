@@ -1,0 +1,471 @@
+//! Euphonia's native desktop score workbench. It runs no generated scripts.
+use std::{
+    env,
+    path::{Path, PathBuf},
+    sync::mpsc,
+    time::Duration,
+};
+
+use anyhow::{ensure, Context, Result};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use strudel_forge::{
+    audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, AudioEvidence, RATE},
+    score::Score,
+};
+
+const AFTERGLOW: &str = include_str!("../../examples/scores/afterglow.json");
+const INK: Color32 = Color32::from_rgb(12, 12, 23);
+const PANEL: Color32 = Color32::from_rgb(22, 22, 38);
+const LINE: Color32 = Color32::from_rgb(51, 47, 72);
+const TEXT: Color32 = Color32::from_rgb(227, 220, 244);
+const VIOLET: Color32 = Color32::from_rgb(186, 154, 255);
+const CYAN: Color32 = Color32::from_rgb(104, 219, 228);
+const AMBER: Color32 = Color32::from_rgb(247, 184, 128);
+const PALETTE: [Color32; 3] = [VIOLET, CYAN, AMBER];
+
+struct Studio {
+    score: Score,
+    draft: String,
+    source_path: String,
+    output_path: String,
+    status: String,
+    selected: usize,
+    seed: u64,
+    show_code: bool,
+    result: Option<mpsc::Receiver<Result<(PathBuf, AudioEvidence), String>>>,
+    last_wav: Option<PathBuf>,
+    last_audio: Option<AudioEvidence>,
+    smoke_frames: Option<u8>,
+}
+
+impl Studio {
+    fn new(smoke: bool) -> Result<Self> {
+        Ok(Self {
+            score: parse_score(AFTERGLOW.as_bytes())?,
+            draft: AFTERGLOW.into(),
+            source_path: String::new(),
+            output_path: "afterglow-preview".into(),
+            status: "Afterglow is loaded. Select a track or edit its score.".into(),
+            selected: 0,
+            seed: 7301,
+            show_code: false,
+            result: None,
+            last_wav: None,
+            last_audio: None,
+            smoke_frames: smoke.then_some(0),
+        })
+    }
+
+    fn apply(&mut self) -> Result<()> {
+        self.score = parse_score(self.draft.as_bytes())?;
+        self.selected = self.selected.min(self.score.tracks.len() - 1);
+        Ok(())
+    }
+
+    fn load(&mut self) -> Result<()> {
+        let input = read_bounded(Path::new(self.source_path.trim()), 512 * 1024)?;
+        let text = String::from_utf8(input).context("score is not UTF-8")?;
+        let score = parse_score(text.as_bytes())?;
+        self.draft = text;
+        self.score = score;
+        self.selected = 0;
+        Ok(())
+    }
+
+    fn sync_editor(&mut self) -> Result<()> {
+        self.draft = serde_json::to_string_pretty(&self.score)?;
+        Ok(())
+    }
+
+    fn vary(&mut self) -> Result<String> {
+        self.apply()?;
+        let track = self.score.tracks[self.selected].name.clone();
+        let count = self.score.vary_track(&track, self.seed, RATE)?;
+        self.sync_editor()?;
+        Ok(format!(
+            "{track}: varied {count} notes. Save a new score to keep this take."
+        ))
+    }
+
+    fn save(&mut self, kind: &str) -> Result<String> {
+        self.apply()?;
+        let path = self.output(kind)?;
+        let bytes = match kind {
+            "json" => serde_json::to_vec_pretty(&self.score)?,
+            "mid" => self.score.to_midi(RATE)?,
+            _ => anyhow::bail!("unsupported export format"),
+        };
+        write_new(&path, &bytes)?;
+        Ok(format!("Saved {}", path.display()))
+    }
+
+    fn output(&self, extension: &str) -> Result<PathBuf> {
+        let raw = self.output_path.trim();
+        ensure!(!raw.is_empty(), "enter an output base path first");
+        Ok(Path::new(raw).with_extension(extension))
+    }
+
+    fn launch_render(&mut self, solo: bool) -> Result<()> {
+        self.apply()?;
+        let path = self.output("wav")?;
+        let name = solo.then(|| self.score.tracks[self.selected].name.clone());
+        let score = self.score.clone();
+        let (tx, rx) = mpsc::channel();
+        self.result = Some(rx);
+        self.status = "Rendering a snapshot of the current score…".into();
+        std::thread::spawn(move || {
+            let task = || -> Result<(PathBuf, AudioEvidence)> {
+                let pcm = score.render(RATE, name.as_deref())?.pcm;
+                let bytes = wav_stereo(pcm);
+                let evidence = inspect(&bytes)?;
+                write_new(&path, &bytes)?;
+                Ok((path, evidence))
+            };
+            let _ = tx.send(task().map_err(|e| format!("{e:#}")));
+        });
+        Ok(())
+    }
+
+    fn poll_render(&mut self, ctx: &egui::Context) {
+        if let Some(receiver) = &self.result {
+            match receiver.try_recv() {
+                Ok(Ok((path, audio))) => {
+                    self.status = format!("Rendered {}", path.display());
+                    self.last_wav = Some(path);
+                    self.last_audio = Some(audio);
+                    self.result = None;
+                }
+                Ok(Err(error)) => {
+                    self.status = error;
+                    self.result = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.status = "Audio worker stopped before delivering a result.".into();
+                    self.result = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(50))
+                }
+            }
+        }
+    }
+
+    fn timeline(&mut self, ui: &mut egui::Ui) {
+        let available = ui.available_width();
+        let (canvas, _) = ui.allocate_exact_size(Vec2::new(available, 265.0), Sense::hover());
+        let p = ui.painter_at(canvas);
+        p.rect_filled(canvas, 9.0, INK);
+        let plot = canvas.shrink2(Vec2::new(14.0, 13.0));
+        let plot = Rect::from_min_max(Pos2::new(plot.left() + 27.0, plot.top() + 18.0), plot.max);
+        let scale_x =
+            |tick: u32| plot.left() + plot.width() * tick as f32 / self.score.length_ticks as f32;
+        let (mut low, mut high) = (127_u8, 0_u8);
+        for note in self.score.tracks.iter().flat_map(|t| &t.notes) {
+            low = low.min(note.midi);
+            high = high.max(note.midi);
+        }
+        if high < low {
+            (low, high) = (48, 72);
+        }
+        low = low.saturating_sub(2);
+        high = high.saturating_add(2).min(127);
+        let step = plot.height() / f32::from(high - low + 1);
+        for key in low..=high {
+            let y = plot.bottom() - f32::from(key - low) * step;
+            if key % 12 == 0 {
+                p.line_segment(
+                    [Pos2::new(plot.left(), y), Pos2::new(plot.right(), y)],
+                    Stroke::new(1.0_f32, LINE),
+                );
+                p.text(
+                    Pos2::new(plot.left() - 8.0, y),
+                    egui::Align2::RIGHT_CENTER,
+                    format!("C{}", i32::from(key / 12) - 1),
+                    FontId::monospace(10.0),
+                    TEXT,
+                );
+            }
+        }
+        for beat in (0..=self.score.length_ticks).step_by(960) {
+            let x = scale_x(beat);
+            let bar = beat % 3840 == 0;
+            p.line_segment(
+                [Pos2::new(x, plot.top()), Pos2::new(x, plot.bottom())],
+                Stroke::new(if bar { 1.5_f32 } else { 0.5_f32 }, LINE),
+            );
+            if bar && x + 38.0 < plot.right() {
+                p.text(
+                    Pos2::new(x + 3.0, plot.top() - 6.0),
+                    egui::Align2::LEFT_BOTTOM,
+                    format!("{:02}", beat / 3840 + 1),
+                    FontId::monospace(11.0),
+                    CYAN,
+                );
+            }
+        }
+        let mut pick = None;
+        for (i, track) in self.score.tracks.iter().enumerate() {
+            let color = PALETTE[i % PALETTE.len()];
+            for (j, note) in track.notes.iter().enumerate() {
+                let y = plot.bottom() - f32::from(note.midi - low) * step;
+                let start = scale_x(note.tick);
+                let end = scale_x(note.tick + note.length).max(start + 1.0);
+                let rect = Rect::from_min_max(Pos2::new(start, y - step * 0.85), Pos2::new(end, y));
+                p.rect_filled(
+                    rect,
+                    2.0,
+                    if i == self.selected {
+                        color
+                    } else {
+                        color.gamma_multiply(0.55)
+                    },
+                );
+                let r = ui.interact(rect, ui.id().with(("note", i, j)), Sense::click());
+                if r.clicked() {
+                    pick = Some(i);
+                }
+                r.on_hover_text(format!(
+                    "{} · MIDI {} · velocity {} · tick {}",
+                    track.name, note.midi, note.velocity, note.tick
+                ));
+            }
+        }
+        if let Some(i) = pick {
+            self.selected = i;
+        }
+    }
+}
+
+impl eframe::App for Studio {
+    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.poll_render(ctx);
+        egui::TopBottomPanel::top("header")
+            .frame(egui::Frame::new().fill(PANEL).inner_margin(16))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("MOTIF").size(26.0).strong().color(TEXT));
+                    ui.label(RichText::new("EUPHONIA").size(15.0).strong().color(VIOLET));
+                    ui.separator();
+                    ui.label(
+                        RichText::new("NATIVE SCORE WORKBENCH")
+                            .monospace()
+                            .color(CYAN),
+                    );
+                });
+            });
+        egui::SidePanel::left("tracks")
+            .default_width(214.0)
+            .show(ctx, |ui| {
+                ui.add_space(12.0);
+                ui.label(RichText::new("TRACKS").strong().monospace().color(CYAN));
+                for (i, track) in self.score.tracks.iter().enumerate() {
+                    let text =
+                        RichText::new(format!("{}  ·  {} notes", track.name, track.notes.len()))
+                            .color(PALETTE[i % PALETTE.len()]);
+                    ui.selectable_value(&mut self.selected, i, text);
+                }
+                ui.separator();
+                let mut bpm = self.score.bpm;
+                let mut gain = self.score.tracks[self.selected].gain;
+                let mut pan = self.score.tracks[self.selected].pan;
+                let tempo = ui
+                    .add(egui::Slider::new(&mut bpm, 30..=300).text("BPM"))
+                    .changed();
+                let level = ui
+                    .add(egui::Slider::new(&mut gain, 0..=100).text("Gain"))
+                    .changed();
+                let balance = ui
+                    .add(egui::Slider::new(&mut pan, -100..=100).text("Pan"))
+                    .changed();
+                if tempo || level || balance {
+                    let result = (|| -> Result<()> {
+                        self.apply()?;
+                        let mut next = self.score.clone();
+                        if tempo {
+                            next.bpm = bpm;
+                        }
+                        if level {
+                            next.tracks[self.selected].gain = gain;
+                        }
+                        if balance {
+                            next.tracks[self.selected].pan = pan;
+                        }
+                        next.render_constraints(RATE)?;
+                        self.score = next;
+                        self.sync_editor()
+                    })();
+                    self.status = result
+                        .map_or_else(|e| format!("{e:#}"), |_| "Score controls updated.".into());
+                }
+                ui.separator();
+                ui.add(egui::DragValue::new(&mut self.seed).prefix("Seed "));
+                if ui.button("Vary selected track").clicked() {
+                    self.status = self.vary().unwrap_or_else(|e| format!("{e:#}"));
+                }
+                ui.add_space(8.0);
+                ui.small(
+                    "Short notes vary inside their beat. Pitches and other tracks stay intact.",
+                );
+            });
+        egui::TopBottomPanel::bottom("status")
+            .frame(egui::Frame::new().fill(PANEL).inner_margin(10))
+            .show(ctx, |ui| {
+                ui.label(&self.status);
+            });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.heading(RichText::new("Arrangement").color(TEXT).strong());
+                ui.label(format!(
+                    "{} BPM  /  {} TRACKS  /  OFFLINE",
+                    self.score.bpm,
+                    self.score.tracks.len()
+                ));
+                ui.add_space(7.0);
+                self.timeline(ui);
+                ui.add_space(7.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Score file");
+                    ui.text_edit_singleline(&mut self.source_path);
+                    if ui.button("Load JSON").clicked() {
+                        self.status = self
+                            .load()
+                            .map_or_else(|e| format!("{e:#}"), |_| "Loaded local score.".into());
+                    }
+                    ui.toggle_value(&mut self.show_code, "JSON editor");
+                });
+                if self.show_code {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.draft)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_rows(9)
+                            .desired_width(f32::INFINITY),
+                    );
+                    if ui.button("Validate and apply JSON").clicked() {
+                        self.status = self
+                            .apply()
+                            .map_or_else(|e| format!("{e:#}"), |_| "Score validated.".into());
+                    }
+                }
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Output base path");
+                    ui.text_edit_singleline(&mut self.output_path);
+                    for (label, kind) in [("Save JSON copy", "json"), ("Export MIDI", "mid")] {
+                        if ui.button(label).clicked() {
+                            self.status = self.save(kind).unwrap_or_else(|e| format!("{e:#}"));
+                        }
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for (label, solo) in [("Render mix WAV", false), ("Render selected WAV", true)]
+                    {
+                        if ui
+                            .add_enabled(self.result.is_none(), egui::Button::new(label))
+                            .clicked()
+                        {
+                            if let Err(e) = self.launch_render(solo) {
+                                self.status = format!("{e:#}");
+                            }
+                        }
+                    }
+                    if let Some(path) = &self.last_wav {
+                        if ui.button("Open WAV in player").clicked() {
+                            if let Err(e) = open::that(path) {
+                                self.status = format!("Could not open the system player: {e}");
+                            }
+                        }
+                    }
+                });
+                if let Some(audio) = &self.last_audio {
+                    ui.add_space(8.0);
+                    let clips: u64 = audio.channels.iter().map(|c| c.clipped_samples).sum();
+                    ui.label(
+                        RichText::new(format!(
+                            "{:.2}s  /  {} Hz  /  {} clipped samples",
+                            audio.duration_seconds, audio.sample_rate, clips
+                        ))
+                        .monospace()
+                        .color(CYAN),
+                    );
+                    for (index, channel) in audio.channels.iter().enumerate() {
+                        ui.add(
+                            egui::ProgressBar::new(channel.peak as f32)
+                                .desired_width(185.0)
+                                .text(format!(
+                                    "{} peak {:.3}",
+                                    if index == 0 { "L" } else { "R" },
+                                    channel.peak
+                                )),
+                        );
+                    }
+                }
+            });
+        });
+        if let Some(frames) = self.smoke_frames.as_mut() {
+            *frames += 1;
+            if *frames >= 8 {
+                println!("MOTIF_WINDOW_SMOKE_FRAMES={frames}");
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(40));
+            }
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    if let [command, output] = args.as_slice() {
+        if command == "--verify-offline" {
+            let mut studio = Studio::new(false)?;
+            let count = studio.score.vary_track("Glass", 7301, RATE)?;
+            ensure!(count > 0, "expected a nonempty variant");
+            let pcm = studio.score.render(RATE, None)?.pcm;
+            let wav = wav_stereo(pcm);
+            let evidence = inspect(&wav)?;
+            ensure!(
+                evidence.frames == 500_870
+                    && evidence.channels.iter().all(|c| c.clipped_samples == 0),
+                "fixture failed audio verification"
+            );
+            write_new(Path::new(output), &wav)?;
+            println!("MOTIF_OFFLINE_VERIFIED=500870");
+            return Ok(());
+        }
+    }
+    let smoke = matches!(args.as_slice(), [arg] if arg == "--smoke-window");
+    ensure!(
+        args.is_empty() || smoke,
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav]"
+    );
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1100.0, 730.0])
+            .with_min_inner_size([820.0, 535.0]),
+        renderer: eframe::Renderer::Wgpu,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "MotifAI · Euphonia",
+        options,
+        Box::new(move |cc| {
+            let mut style = egui::Visuals::dark();
+            style.panel_fill = PANEL;
+            style.window_fill = INK;
+            style.override_text_color = Some(TEXT);
+            style.selection.bg_fill = Color32::from_rgb(80, 56, 122);
+            cc.egui_ctx.set_visuals(style);
+            if smoke {
+                if let Some(state) = &cc.wgpu_render_state {
+                    let adapter = state.adapter.get_info();
+                    println!(
+                        "MOTIF_ADAPTER={:?} | {:?} | {}",
+                        adapter.backend, adapter.device_type, adapter.name
+                    );
+                }
+            }
+            Ok(Box::new(Studio::new(smoke)?))
+        }),
+    )
+    .map_err(|error| anyhow::anyhow!(error.to_string()))
+}
