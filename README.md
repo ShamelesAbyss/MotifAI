@@ -52,7 +52,7 @@ On the development branch, run:
 cargo run --locked --release --features native-studio --bin motif-studio
 ```
 
-Spectral Desk opens the original **Afterglow** demo in a native piano roll. Edit the score, vary a track, export MIDI, or render a full mix and aligned WAV stems without Ollama or Strudel. Windows can send rendered WAV files to its default audio output directly; the terminal and browser Strudel workflow is unchanged. **Listening Lab** compares four groove takes with measured audio, and the optional **Local Composer** can propose a new score through an installed local Ollama model. See [Euphonia's engineering ledger](docs/EUPHONIA.md) for precise boundaries.
+Spectral Desk opens the original **Afterglow** demo in a native piano roll. Edit the score, vary a track, export MIDI, or render a full mix and aligned WAV stems without Ollama or Strudel. Windows can send rendered WAV files to its default audio output directly; the terminal and browser Strudel workflow is unchanged. **Listening Lab** compares four groove takes with measured audio, and the optional **Local Composer** can propose a new score through an installed local Ollama model. **Mosaic** can open a prompted draft or an edited score in Strudel for live coding, without replacing the original workflow. See [Euphonia's engineering ledger](docs/EUPHONIA.md) for precise boundaries.
 
 <p align="center"><img src="assets/screenshots/motifai-spectral-desk-windows-alpha.png" alt="MotifAI Spectral Desk on Windows with Afterglow in a three-track piano roll" width="100%"/></p>
 

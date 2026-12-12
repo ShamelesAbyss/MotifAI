@@ -1,0 +1,59 @@
+// CI-only compatibility check. Evaluate exclusively the deterministic exporter’s
+// output from known repo fixtures, never user-, model-, or web-supplied JS.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import * as core from '@strudel/core';
+import * as mini from '@strudel/mini';
+import { evaluate } from '@strudel/transpiler';
+
+const app = resolve(process.argv[2] ?? 'target/release/motif-audio');
+const tmp = mkdtempSync(join(tmpdir(), 'motif-strudel-'));
+await core.evalScope(core, mini);
+let tempo = null;
+globalThis.setcpm = (value) => { tempo = value; };
+try {
+    let checked = 0;
+    for (const name of ['afterglow', 'quiet-orbit']) {
+        const source = resolve('examples/scores/' + name + '.json');
+        const score = JSON.parse(readFileSync(source));
+        const row = (begin, end, note, gain, pan) => [
+            Math.round(begin), Math.round(end), note, +gain.toFixed(5), +pan.toFixed(3),
+        ].join(':');
+        const expected = score.tracks.flatMap(track => track.notes.map(note => row(
+            note.tick, note.tick + note.length, note.midi,
+            track.gain * note.velocity / (100 * 127) * 0.48, (100 + track.pan) / 200,
+        ))).sort();
+        for (const palette of ['clear', 'nocturne', 'pulse']) {
+            const output = join(tmp, name + '-' + palette + '.strudel');
+            execFileSync(app, ['export-strudel', source, palette, output], { timeout: 10000 });
+            const code = readFileSync(output, 'utf8');
+            tempo = null;
+            const { pattern } = await evaluate(code);
+            assert.equal(tempo, score.bpm * 960 / score.length_ticks);
+            for (const cycle of [0, 1]) {
+                const actual = pattern.queryArc(cycle, cycle + 1).map(event => {
+                    const begin = (Number(event.whole.begin) - cycle) * score.length_ticks;
+                    const end = (Number(event.whole.end) - cycle) * score.length_ticks;
+                    assert.ok(Math.abs(begin - Math.round(begin)) < 1e-6);
+                    assert.ok(Math.abs(end - Math.round(end)) < 1e-6);
+                    assert.equal(event.value.clip, 1);
+                    assert.ok(['sine', 'triangle', 'square', 'sawtooth'].includes(event.value.s));
+                    return row(begin, end, event.value.note, event.value.gain, event.value.pan);
+                }).sort();
+                assert.deepEqual(actual, expected, `${name} / ${palette} / cycle ${cycle}`);
+                checked += actual.length;
+            }
+            if (palette === 'nocturne') {
+                assert.ok(pattern.queryArc(0, 1).some(event => event.value.room > 0));
+            }
+            console.log(`${name}: ${palette}, ${expected.length} events × 2 cycles at ${tempo} cycles/min`);
+        }
+    }
+    console.log(`MOTIF_STRUDEL_EVENTS_VERIFIED=${checked}`);
+} finally {
+    rmSync(tmp, { recursive: true, force: true });
+}

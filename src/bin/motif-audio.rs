@@ -12,7 +12,8 @@ motif-audio render-track SCORE.json TRACK OUTPUT.wav\n\
 motif-audio export-midi SCORE.json OUTPUT.mid\n\
 motif-audio vary-score SCORE.json TRACK SEED OUTPUT.json\n\
 motif-audio compare-score SCORE.json TRACK SEED\n\
-motif-audio compose-local MODEL BRIEF.txt OUTPUT.json";
+motif-audio compose-local MODEL BRIEF.txt OUTPUT.json\n\
+motif-audio export-strudel SCORE.json PALETTE OUTPUT.strudel";
 
 fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -59,6 +60,14 @@ fn run() -> Result<()> {
                 seed,
                 &std::sync::atomic::AtomicBool::new(false),
             )?)?
+        }
+        [command, source, palette, output] if command == "export-strudel" => {
+            use strudel_forge::strudel_bridge::{export, Palette};
+            let palette = Palette::parse(palette.to_str().context("invalid palette name")?)?;
+            let score = read_score(Path::new(source))?;
+            let code = export(&score, palette)?;
+            write_new(Path::new(output), code.as_bytes())?;
+            serde_json::json!({"palette": palette.label(), "bytes": code.len()})
         }
         [command, model, brief, output] if command == "compose-local" => {
             let model = model.to_str().context("model name must be valid UTF-8")?;

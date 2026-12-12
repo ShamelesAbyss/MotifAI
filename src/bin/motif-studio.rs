@@ -10,6 +10,7 @@ use std::{
 };
 
 use anyhow::{ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use strudel_forge::{
     audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, RATE},
@@ -18,6 +19,7 @@ use strudel_forge::{
     project::Project,
     score::Score,
     spectral::{observe, Observation},
+    strudel_bridge::{export as export_strudel, Palette as StrudelPalette},
 };
 
 const AFTERGLOW: &str = include_str!("../../examples/scores/afterglow.json");
@@ -30,6 +32,33 @@ const CYAN: Color32 = Color32::from_rgb(104, 219, 228);
 const AMBER: Color32 = Color32::from_rgb(247, 184, 128);
 const PALETTE: [Color32; 3] = [VIOLET, CYAN, AMBER];
 
+const STRUDEL_REPL: &str = "https://strudel.cc/";
+
+fn open_strudel(ctx: &egui::Context, code: String) -> Result<String> {
+    // The user explicitly chose a browser handoff. Large scores use the
+    // clipboard to avoid browser/Windows URL length limitations.
+    let encoded = STANDARD
+        .encode(code.as_bytes())
+        .replace('+', "%2B")
+        .replace('/', "%2F")
+        .replace('=', "%3D");
+    if encoded.len() <= 5_500 && open::that(format!("{STRUDEL_REPL}#{encoded}")).is_ok() {
+        return Ok("Opened the arrangement in Strudel. Press Play in the browser.".into());
+    }
+    ctx.copy_text(code);
+    open::that(STRUDEL_REPL).context("code copied, but could not open the Strudel REPL")?;
+    Ok("Code copied. Paste it into Strudel and press Play.".into())
+}
+
+fn strudel_palette(ui: &mut egui::Ui, palette: &mut StrudelPalette) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Live mix");
+        for option in StrudelPalette::ALL {
+            ui.selectable_value(palette, option, option.label());
+        }
+    });
+}
+
 struct PendingStudy {
     snapshot: String,
     cancel: Arc<AtomicBool>,
@@ -39,6 +68,7 @@ struct PendingStudy {
 #[derive(Default)]
 struct LocalComposer {
     open: bool,
+    strudel_palette: StrudelPalette,
     model: String,
     brief: String,
     status: String,
@@ -116,6 +146,12 @@ impl LocalComposer {
                 for track in &score.tracks {
                     ui.label(format!("{}: {} notes", track.name, track.notes.len()));
                 }
+                strudel_palette(ui, &mut self.strudel_palette);
+                if ui.button("Audition draft in Strudel").clicked() {
+                    self.status = export_strudel(score, self.strudel_palette)
+                        .and_then(|code| open_strudel(ctx, code))
+                        .unwrap_or_else(|e| format!("{e:#}"));
+                }
                 ui.small("This loads the draft into the editor. Save any unsaved work first. No files are overwritten.");
                 adopt = ui.button("Replace editor with draft").clicked();
             }
@@ -134,6 +170,8 @@ struct Studio {
     score: Score,
     composer: LocalComposer,
     project_open: bool,
+    strudel_open: bool,
+    strudel_palette: StrudelPalette,
     project_path: String,
     project_title: String,
     draft: String,
@@ -158,6 +196,8 @@ impl Studio {
             score: parse_score(AFTERGLOW.as_bytes())?,
             composer: LocalComposer::default(),
             project_open: false,
+            strudel_open: false,
+            strudel_palette: StrudelPalette::default(),
             project_path: String::new(),
             project_title: "Afterglow".into(),
             draft: AFTERGLOW.into(),
@@ -175,6 +215,43 @@ impl Studio {
             smoke_frames: smoke.then_some(0),
             capture_path: None,
         })
+    }
+
+    fn strudel_panel(&mut self, ctx: &egui::Context) {
+        if !self.strudel_open {
+            return;
+        }
+        let mut open = self.strudel_open;
+        egui::Window::new("Strudel performance").open(&mut open).default_width(440.0).show(ctx, |ui| {
+            ui.label("Take this score into live coding. Palettes change the Strudel synths and effects, not the notes or timing.");
+            strudel_palette(ui, &mut self.strudel_palette);
+            ui.small("Opening Strudel uses its website. Copy and export work offline. MotifAI never runs the generated code.");
+            ui.horizontal_wrapped(|ui| {
+                for (id, label) in [(0, "Open in Strudel"), (1, "Copy code"), (2, "Export .strudel")] {
+                    if ui.button(label).clicked() {
+                        let result = (|| -> Result<String> {
+                            let score = parse_score(self.draft.as_bytes())?;
+                            let code = export_strudel(&score, self.strudel_palette)?;
+                            match id {
+                                0 => open_strudel(ctx, code),
+                                1 => {
+                                    ctx.copy_text(code);
+                                    Ok("Strudel code copied. Your arrangement is unchanged.".into())
+                                }
+                                _ => {
+                                    let path = self.output("strudel")?;
+                                    write_new(&path, code.as_bytes())?;
+                                    Ok(format!("Saved {}", path.display()))
+                                }
+                            }
+                        })();
+                        self.status = result.unwrap_or_else(|e| format!("{e:#}"));
+                    }
+                }
+            });
+            ui.label(&self.status);
+        });
+        self.strudel_open = open;
     }
 
     fn project_panel(&mut self, ctx: &egui::Context) {
@@ -565,6 +642,7 @@ impl eframe::App for Studio {
         self.poll_render(ctx);
         self.poll_study(ctx);
         self.project_panel(ctx);
+        self.strudel_panel(ctx);
         if let Some(score) = self.composer.panel(ctx) {
             match serde_json::to_string_pretty(&score) {
                 Ok(draft) => {
@@ -591,6 +669,9 @@ impl eframe::App for Studio {
                             .monospace()
                             .color(CYAN),
                     );
+                    if ui.button("Strudel…").clicked() {
+                        self.strudel_open = true;
+                    }
                     if ui.button("Project…").clicked() {
                         self.project_open = true;
                     }

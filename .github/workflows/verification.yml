@@ -169,6 +169,16 @@ jobs:
           (output / "measurements.json").write_text(json.dumps(measurements, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(measurements, indent=2))
           PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check exported patterns against the real Strudel runtime
+        shell: bash
+        run: |
+          npm ci --prefix scripts/strudel-check --ignore-scripts --no-audit --no-fund
+          if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=.exe; else suffix=; fi
+          node scripts/strudel-check/check.mjs "target/release/motif-audio$suffix"
+          "target/release/motif-audio$suffix" export-strudel examples/scores/quiet-orbit.json nocturne euphonia-listening/quiet-orbit.strudel
       - name: Save listening preview and measurements
         uses: actions/upload-artifact@v4
         with:

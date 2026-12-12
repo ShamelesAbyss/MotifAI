@@ -118,3 +118,16 @@ The CLI exports only a new file. Using these commands does not download a model 
 On December 12, 2026, in an isolated Linux x86-64 CPU environment, the actual MotifAI CLI sent its standard schema to Ollama 0.40.7 with cloud access disabled. The locally installed `qwen2.5:0.5b` model had Ollama ID `a8b0c5157701` and GGUF SHA-256 `c5396e06af294bd101b30dce59131a76d2b773e76950acc870eda801d3ab0515`. The request asked for four bars at 112 BPM in A minor (MIDI tonic 57), a rising glass motif, and rests before each answer.
 
 The resulting [Quiet Orbit score](../examples/scores/quiet-orbit.json) contains a 32-note Glass melody, 12 Reed harmony notes and 8 Tide bass notes. It preserved four bars, the tempo and the requested A-minor scale, but supplied notes in all 32 melody slots, omitting the requested rests. That's a real limitation of this trial, not a successful instruction-following check. The render was 411,429 stereo frames at 48 kHz with no clipping or above-range samples, and the format-1 MIDI was 620 bytes. The exact sample WAV, not bundled with the repo, had SHA-256 `fb60e331b04cc06f04b3d32f694fcfa1377c9dabcb35a1095ab340a25476833d`. No physical listening, repeatability of model generation, Windows model trial or artistic assessment is implied. CI renders the preserved score without installing Ollama, downloading weights or rerunning stochastic inference.
+
+
+## Mosaic I · Resonance Bridge
+
+From **Local Composer**, **Audition draft in Strudel** hands the generated draft to the browser before replacing anything in the studio. Or edit the draft, take it through Listening Lab, then choose **Strudel…** to open, copy or export the current arrangement. A short export opens in the Strudel REPL via its score fragment. Long exports are copied to the clipboard for explicit paste. The user starts playback. Copy and export are offline; opening the REPL uses the Strudel website and its code can read the supplied fragment. The source brief is never included.
+
+```sh
+motif-audio export-strudel examples/scores/quiet-orbit.json nocturne quiet-orbit.strudel
+```
+
+The exporter validates music data first, separates overlapping notes into voices, then emits weighted rests and note segments with aligned gain values. One cycle is the whole score. No note rounding or quantization is introduced. **Clear**, **Nocturne** and **Pulse** change the synth, envelope, filter and room where appropriate, not MIDI pitches, timing, panning or the velocity-based dynamics. The native synths and Strudel synths are not sonically identical. The code has no user strings, script imports or model-provided JavaScript; existing Strudel terminal generation is unchanged. Arbitrary Strudel import is not implemented.
+
+The CI-only check uses the official Strudel 1.3.0 core, mini parser and transpiler, pinned in its separate npm lockfile. It evaluates only deterministic code emitted from known repository fixtures. It queries two cycles of both fixtures in all three palettes, checking exact tick alignment, pitch, overlap, pan and dynamics (624 events total). The Node check does not start speakers or measure the browser audio output. Test packages are not bundled with MotifAI. References: [mini-notation](https://strudel.cc/learn/mini-notation/), [synths](https://strudel.cc/learn/synths/), [effects](https://strudel.cc/learn/effects/).
