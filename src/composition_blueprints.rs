@@ -1045,7 +1045,7 @@ fn load_library() -> Result<BlueprintLibrary, String> {
 
     let mut seen = HashSet::new();
     paths.retain(|path| seen.insert(normalize_path(path)));
-    for path in paths.iter().filter(|path| path.is_file()) {
+    if let Some(path) = paths.iter().find(|path| path.is_file()) {
         let metadata = fs::metadata(path)
             .map_err(|e| format!("Could not inspect blueprint library '{}': {e}", path.display()))?;
         if metadata.len() > MAX_LIBRARY_BYTES {
