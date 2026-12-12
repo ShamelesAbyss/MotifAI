@@ -96,7 +96,13 @@ with tempfile.TemporaryDirectory() as tmp:
     with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED, compresslevel=6) as zip_out:
         for item in sorted(staging.rglob("*")):
             if item.is_file():
-                zip_out.write(item, item.relative_to(staging).as_posix())
+                # Packaged upstream notices may preserve epoch timestamps.
+                # Use a fixed legal ZIP timestamp without changing any bytes.
+                entry = zipfile.ZipInfo(item.relative_to(staging).as_posix(), (1980, 1, 1, 0, 0, 0))
+                entry.compress_type = zipfile.ZIP_DEFLATED
+                entry.external_attr = 0o100644 << 16
+                with item.open("rb") as source, zip_out.open(entry, "w") as target:
+                    shutil.copyfileobj(source, target)
     with zipfile.ZipFile(archive) as zipped:
         if zipped.testzip() is not None:
             raise ValueError("Corrupt package")
