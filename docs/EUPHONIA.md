@@ -150,3 +150,14 @@ The checked-in **Violet Hour** plan is an authored engineering and musical fixtu
 
 
 **Amethyst Return** is a separate real-model trial using Ollama 0.40.7 and the same isolated CPU-only `qwen2.5:0.5b` checkpoint as Quiet Orbit. It rendered 822,857 stereo frames at 48 kHz, zero above-range samples, and exported a 1,159-byte type-1 MIDI file. The brief requested 112 BPM in A minor, a mirrored development, a busier contrast and a lilting return. The score keeps 112 BPM and the returning contour; the model lifted instead of mirroring, and chose the same six-note contour for the contrast lead. The contrast still has a faster bass figure, staggered extended chord notes and an answering part. That's an observed distinction between model choices and the arranger's guarantees, not an instruction-following guarantee. The exact [validated score](../examples/scores/mosaic-amethyst-return.json) is the evidence fixture; the native WAV SHA-256 was `7d0d39868a2c4dac72b33ceb7daa68ccbd09e5405b5e6428635cfb0f1fda1bff`. No artistic ranking or Windows audio device result is inferred.
+
+### Strudel Web Audio qualification
+
+The checked-in browser probe takes the Amethyst Return fixture through MotifAI's exact Strudel exporter, the official Strudel transpiler/pattern runtime, and SuperDough 1.4.0 in Chrome for Testing headless 145.0.7632.6. It schedules one full cycle into a 48 kHz stereo OfflineAudioContext, with time for effect tails. No speaker, public REPL page, network-loaded sample, audio worklet or physical Windows playback was involved. Fresh page contexts isolate the mixes; timed reverb can vary between runs.
+
+```sh
+npm ci --prefix scripts/strudel-audio-check --ignore-scripts --no-audit --no-fund
+MOTIF_CHROME_EXECUTABLE=/absolute/path/to/chrome node scripts/strudel-audio-check/run.mjs target/release/motif-audio
+```
+
+One recorded Linux run rendered 102 events and 870,858 frames per palette. Maximum absolute amplitude by palette was Clear 0.0764, Nocturne 0.0869, Pulse 0.0781. Each stereo buffer was non-silent and contained no samples at or above full scale. This confirms audio was synthesized by the browser engine from the real exported pattern, not subjective quality or operating-system device compatibility. The probe and its packages are not part of the portable app.

@@ -1,0 +1,13 @@
+{
+  "name": "motif-strudel-audio-check",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@strudel/core": "1.3.0",
+    "@strudel/mini": "1.3.0",
+    "@strudel/transpiler": "1.3.0",
+    "esbuild": "0.25.12",
+    "playwright-core": "1.62.1",
+    "superdough": "1.4.0"
+  }
+}
