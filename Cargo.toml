@@ -2,6 +2,7 @@
 name = "strudel-forge"
 version = "7.3.0"
 edition = "2021"
+default-run = "strudel-forge"
 
 [dependencies]
 ratatui = "0.28"

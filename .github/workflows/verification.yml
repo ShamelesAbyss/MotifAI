@@ -44,6 +44,37 @@ jobs:
         run: cargo test --locked --workspace --all-targets
       - name: Build optimized application
         run: cargo build --locked --release
+      - name: Verify optimized offline audio entry point
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tempfile
+
+          suffix = ".exe" if os.name == "nt" else ""
+          binary = Path("target/release/motif-audio" + suffix).resolve()
+          with tempfile.TemporaryDirectory() as tmp:
+              wav = Path(tmp) / "glass-chime.wav"
+              def invoke(command):
+                  return subprocess.run([binary, command, wav], capture_output=True, text=True, timeout=15)
+              def report(command):
+                  result = invoke(command)
+                  result.check_returncode()
+                  return json.loads(result.stdout)
+              synth = report("render-fixture")
+              original = wav.read_bytes()
+              assert synth == report("inspect")
+              assert synth["frames"] == 96000 and synth["sample_rate"] == 48000
+              assert synth["quiet_frame_fraction"] < 0.5
+              assert len(synth["channels"]) == 2
+              assert all(c["rms"] > 0.02 and c["clipped_samples"] == 0 for c in synth["channels"])
+              assert invoke("render-fixture").returncode != 0
+              assert wav.read_bytes() == original
+              print(json.dumps(synth, indent=2))
+          PY
       - name: Report existing format drift without altering the baseline
         shell: bash
         run: |
