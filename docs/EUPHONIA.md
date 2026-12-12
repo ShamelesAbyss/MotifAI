@@ -94,7 +94,7 @@ Open **Local Composer** in the studio header. Start Ollama independently, supply
 
 The schema describes four to eight 4/4 bars: a scale, tempo, one chord and eight melody slots per bar, including explicit rests. The studio converts a validated plan into a deterministic three-track score with a Glass melody, Reed triads and Tide bass. Unknown fields, missing melody, invalid notes, incomplete output and oversized responses are rejected. A completed request only displays a draft summary. **Replace editor with draft** is a separate action after reviewing that summary; it changes the in-memory score only. Save existing unsaved edits before replacing them. WAV, stems, MIDI and Listening Lab use the existing offline paths after adoption.
 
-Tests exercise a mock loopback server, HTTP/schema boundaries, pitch and timing, and real WAV synthesis and MIDI output from a fixture. Those tests establish the request and score contract, not the reliability or taste of any actual model. A real model run remains a separate acceptance step. See Ollama's [structured outputs](https://docs.ollama.com/capabilities/structured-outputs) and [Generate API](https://docs.ollama.com/api/generate).
+Tests exercise a mock loopback server, HTTP/schema boundaries, pitch and timing, and real WAV synthesis and MIDI output from a fixture. Those tests establish the request and score contract, not the reliability or taste of any actual model. A separate real-model smoke is recorded below; it does not make real-model behavior a CI guarantee. See Ollama's [structured outputs](https://docs.ollama.com/capabilities/structured-outputs) and [Generate API](https://docs.ollama.com/api/generate).
 
 
 ## Keepsake: portable project snapshots
@@ -112,3 +112,9 @@ motif-audio analyze draft.wav
 ```
 
 The CLI exports only a new file. Using these commands does not download a model or run generated code.
+
+### Real-model evidence: Quiet Orbit
+
+On December 12, 2026, in an isolated Linux x86-64 CPU environment, the actual MotifAI CLI sent its standard schema to Ollama 0.40.7 with cloud access disabled. The locally installed `qwen2.5:0.5b` model had Ollama ID `a8b0c5157701` and GGUF SHA-256 `c5396e06af294bd101b30dce59131a76d2b773e76950acc870eda801d3ab0515`. The request asked for four bars at 112 BPM in A minor (MIDI tonic 57), a rising glass motif, and rests before each answer.
+
+The resulting [Quiet Orbit score](../examples/scores/quiet-orbit.json) contains a 32-note Glass melody, 12 Reed harmony notes and 8 Tide bass notes. It preserved four bars, the tempo and the requested A-minor scale, but supplied notes in all 32 melody slots, omitting the requested rests. That's a real limitation of this trial, not a successful instruction-following check. The render was 411,429 stereo frames at 48 kHz with no clipping or above-range samples, and the format-1 MIDI was 620 bytes. The exact sample WAV, not bundled with the repo, had SHA-256 `fb60e331b04cc06f04b3d32f694fcfa1377c9dabcb35a1095ab340a25476833d`. No physical listening, repeatability of model generation, Windows model trial or artistic assessment is implied. CI renders the preserved score without installing Ollama, downloading weights or rerunning stochastic inference.

@@ -105,11 +105,17 @@ async fn compose_at(endpoint: &str, model: &str, brief: &str) -> Result<Score> {
                 anyhow::anyhow!("could not reach local Ollama; start it and check the local model")
             }
         })?;
-    ensure!(
-        response.status().is_success(),
-        "local Ollama returned HTTP {}; check the exact installed model name",
-        response.status()
-    );
+    let status = response.status();
+    if !status.is_success() {
+        let guidance = if status == reqwest::StatusCode::NOT_FOUND {
+            "check the exact installed model name"
+        } else if status.is_server_error() {
+            "check the local Ollama server and inference logs"
+        } else {
+            "the request was not accepted"
+        };
+        anyhow::bail!("local Ollama returned HTTP {status}; {guidance}");
+    }
     ensure!(
         response
             .content_length()
