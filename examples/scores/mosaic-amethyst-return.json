@@ -1,0 +1,651 @@
+{
+  "version": 1,
+  "bpm": 112,
+  "length_ticks": 30720,
+  "tracks": [
+    {
+      "name": "Prism lead",
+      "instrument": "glass",
+      "gain": 36,
+      "pan": -20,
+      "notes": [
+        {
+          "tick": 0,
+          "length": 300,
+          "midi": 69,
+          "velocity": 75
+        },
+        {
+          "tick": 522,
+          "length": 300,
+          "midi": 71,
+          "velocity": 65
+        },
+        {
+          "tick": 1518,
+          "length": 300,
+          "midi": 72,
+          "velocity": 68
+        },
+        {
+          "tick": 1920,
+          "length": 300,
+          "midi": 74,
+          "velocity": 72
+        },
+        {
+          "tick": 2686,
+          "length": 250,
+          "midi": 76,
+          "velocity": 65
+        },
+        {
+          "tick": 3430,
+          "length": 300,
+          "midi": 77,
+          "velocity": 69
+        },
+        {
+          "tick": 3840,
+          "length": 300,
+          "midi": 69,
+          "velocity": 75
+        },
+        {
+          "tick": 4362,
+          "length": 300,
+          "midi": 71,
+          "velocity": 65
+        },
+        {
+          "tick": 5358,
+          "length": 300,
+          "midi": 72,
+          "velocity": 68
+        },
+        {
+          "tick": 5760,
+          "length": 300,
+          "midi": 74,
+          "velocity": 72
+        },
+        {
+          "tick": 6526,
+          "length": 250,
+          "midi": 76,
+          "velocity": 65
+        },
+        {
+          "tick": 7270,
+          "length": 300,
+          "midi": 77,
+          "velocity": 69
+        },
+        {
+          "tick": 7680,
+          "length": 300,
+          "midi": 72,
+          "velocity": 89
+        },
+        {
+          "tick": 8202,
+          "length": 300,
+          "midi": 74,
+          "velocity": 79
+        },
+        {
+          "tick": 9198,
+          "length": 300,
+          "midi": 76,
+          "velocity": 82
+        },
+        {
+          "tick": 9600,
+          "length": 300,
+          "midi": 77,
+          "velocity": 86
+        },
+        {
+          "tick": 10366,
+          "length": 250,
+          "midi": 79,
+          "velocity": 79
+        },
+        {
+          "tick": 11110,
+          "length": 300,
+          "midi": 81,
+          "velocity": 83
+        },
+        {
+          "tick": 11520,
+          "length": 300,
+          "midi": 72,
+          "velocity": 89
+        },
+        {
+          "tick": 12042,
+          "length": 300,
+          "midi": 74,
+          "velocity": 79
+        },
+        {
+          "tick": 13038,
+          "length": 300,
+          "midi": 76,
+          "velocity": 82
+        },
+        {
+          "tick": 13440,
+          "length": 300,
+          "midi": 77,
+          "velocity": 86
+        },
+        {
+          "tick": 14206,
+          "length": 250,
+          "midi": 79,
+          "velocity": 79
+        },
+        {
+          "tick": 14950,
+          "length": 300,
+          "midi": 81,
+          "velocity": 83
+        },
+        {
+          "tick": 15360,
+          "length": 235,
+          "midi": 69,
+          "velocity": 100
+        },
+        {
+          "tick": 15882,
+          "length": 235,
+          "midi": 71,
+          "velocity": 90
+        },
+        {
+          "tick": 16878,
+          "length": 235,
+          "midi": 72,
+          "velocity": 93
+        },
+        {
+          "tick": 17280,
+          "length": 235,
+          "midi": 74,
+          "velocity": 97
+        },
+        {
+          "tick": 18046,
+          "length": 250,
+          "midi": 76,
+          "velocity": 90
+        },
+        {
+          "tick": 18790,
+          "length": 235,
+          "midi": 77,
+          "velocity": 94
+        },
+        {
+          "tick": 19200,
+          "length": 235,
+          "midi": 69,
+          "velocity": 100
+        },
+        {
+          "tick": 19722,
+          "length": 235,
+          "midi": 71,
+          "velocity": 90
+        },
+        {
+          "tick": 20718,
+          "length": 235,
+          "midi": 72,
+          "velocity": 93
+        },
+        {
+          "tick": 21120,
+          "length": 235,
+          "midi": 74,
+          "velocity": 97
+        },
+        {
+          "tick": 21886,
+          "length": 250,
+          "midi": 76,
+          "velocity": 90
+        },
+        {
+          "tick": 22630,
+          "length": 235,
+          "midi": 77,
+          "velocity": 94
+        },
+        {
+          "tick": 23040,
+          "length": 300,
+          "midi": 69,
+          "velocity": 82
+        },
+        {
+          "tick": 23562,
+          "length": 300,
+          "midi": 71,
+          "velocity": 72
+        },
+        {
+          "tick": 24558,
+          "length": 300,
+          "midi": 72,
+          "velocity": 75
+        },
+        {
+          "tick": 24960,
+          "length": 300,
+          "midi": 74,
+          "velocity": 79
+        },
+        {
+          "tick": 25726,
+          "length": 250,
+          "midi": 76,
+          "velocity": 72
+        },
+        {
+          "tick": 26470,
+          "length": 300,
+          "midi": 77,
+          "velocity": 76
+        },
+        {
+          "tick": 26880,
+          "length": 300,
+          "midi": 69,
+          "velocity": 82
+        },
+        {
+          "tick": 27402,
+          "length": 300,
+          "midi": 71,
+          "velocity": 72
+        },
+        {
+          "tick": 28398,
+          "length": 300,
+          "midi": 72,
+          "velocity": 75
+        },
+        {
+          "tick": 28800,
+          "length": 300,
+          "midi": 74,
+          "velocity": 79
+        },
+        {
+          "tick": 29566,
+          "length": 250,
+          "midi": 76,
+          "velocity": 72
+        },
+        {
+          "tick": 29880,
+          "length": 590,
+          "midi": 69,
+          "velocity": 80
+        }
+      ]
+    },
+    {
+      "name": "Afterimage",
+      "instrument": "glass",
+      "gain": 15,
+      "pan": 32,
+      "notes": [
+        {
+          "tick": 12560,
+          "length": 260,
+          "midi": 78,
+          "velocity": 53
+        },
+        {
+          "tick": 13770,
+          "length": 320,
+          "midi": 81,
+          "velocity": 53
+        },
+        {
+          "tick": 14600,
+          "length": 380,
+          "midi": 84,
+          "velocity": 53
+        },
+        {
+          "tick": 16400,
+          "length": 260,
+          "midi": 84,
+          "velocity": 64
+        },
+        {
+          "tick": 17610,
+          "length": 320,
+          "midi": 88,
+          "velocity": 64
+        },
+        {
+          "tick": 18440,
+          "length": 380,
+          "midi": 91,
+          "velocity": 64
+        },
+        {
+          "tick": 20240,
+          "length": 260,
+          "midi": 86,
+          "velocity": 64
+        },
+        {
+          "tick": 21450,
+          "length": 320,
+          "midi": 90,
+          "velocity": 64
+        },
+        {
+          "tick": 22280,
+          "length": 380,
+          "midi": 93,
+          "velocity": 64
+        }
+      ]
+    },
+    {
+      "name": "Velvet harmony",
+      "instrument": "reed",
+      "gain": 21,
+      "pan": 14,
+      "notes": [
+        {
+          "tick": 0,
+          "length": 3550,
+          "midi": 57,
+          "velocity": 40
+        },
+        {
+          "tick": 0,
+          "length": 3550,
+          "midi": 60,
+          "velocity": 40
+        },
+        {
+          "tick": 0,
+          "length": 3550,
+          "midi": 64,
+          "velocity": 40
+        },
+        {
+          "tick": 3840,
+          "length": 3550,
+          "midi": 60,
+          "velocity": 40
+        },
+        {
+          "tick": 3840,
+          "length": 3550,
+          "midi": 64,
+          "velocity": 40
+        },
+        {
+          "tick": 3840,
+          "length": 3550,
+          "midi": 67,
+          "velocity": 40
+        },
+        {
+          "tick": 7680,
+          "length": 3550,
+          "midi": 67,
+          "velocity": 54
+        },
+        {
+          "tick": 7680,
+          "length": 3550,
+          "midi": 71,
+          "velocity": 54
+        },
+        {
+          "tick": 7680,
+          "length": 3550,
+          "midi": 74,
+          "velocity": 54
+        },
+        {
+          "tick": 11520,
+          "length": 3550,
+          "midi": 59,
+          "velocity": 54
+        },
+        {
+          "tick": 11520,
+          "length": 3550,
+          "midi": 62,
+          "velocity": 54
+        },
+        {
+          "tick": 11520,
+          "length": 3550,
+          "midi": 65,
+          "velocity": 54
+        },
+        {
+          "tick": 15360,
+          "length": 3550,
+          "midi": 65,
+          "velocity": 65
+        },
+        {
+          "tick": 15444,
+          "length": 3466,
+          "midi": 69,
+          "velocity": 65
+        },
+        {
+          "tick": 15528,
+          "length": 3382,
+          "midi": 72,
+          "velocity": 65
+        },
+        {
+          "tick": 15612,
+          "length": 3298,
+          "midi": 76,
+          "velocity": 65
+        },
+        {
+          "tick": 19200,
+          "length": 3550,
+          "midi": 67,
+          "velocity": 65
+        },
+        {
+          "tick": 19284,
+          "length": 3466,
+          "midi": 71,
+          "velocity": 65
+        },
+        {
+          "tick": 19368,
+          "length": 3382,
+          "midi": 74,
+          "velocity": 65
+        },
+        {
+          "tick": 19452,
+          "length": 3298,
+          "midi": 77,
+          "velocity": 65
+        },
+        {
+          "tick": 23040,
+          "length": 3550,
+          "midi": 60,
+          "velocity": 47
+        },
+        {
+          "tick": 23040,
+          "length": 3550,
+          "midi": 64,
+          "velocity": 47
+        },
+        {
+          "tick": 23040,
+          "length": 3550,
+          "midi": 67,
+          "velocity": 47
+        },
+        {
+          "tick": 26880,
+          "length": 3250,
+          "midi": 57,
+          "velocity": 47
+        },
+        {
+          "tick": 26880,
+          "length": 3250,
+          "midi": 60,
+          "velocity": 47
+        },
+        {
+          "tick": 26880,
+          "length": 3250,
+          "midi": 64,
+          "velocity": 47
+        }
+      ]
+    },
+    {
+      "name": "Tide bass",
+      "instrument": "sine",
+      "gain": 28,
+      "pan": 0,
+      "notes": [
+        {
+          "tick": 0,
+          "length": 1420,
+          "midi": 45,
+          "velocity": 56
+        },
+        {
+          "tick": 1920,
+          "length": 1240,
+          "midi": 52,
+          "velocity": 56
+        },
+        {
+          "tick": 3840,
+          "length": 1420,
+          "midi": 48,
+          "velocity": 56
+        },
+        {
+          "tick": 5760,
+          "length": 1240,
+          "midi": 55,
+          "velocity": 56
+        },
+        {
+          "tick": 7680,
+          "length": 1420,
+          "midi": 55,
+          "velocity": 70
+        },
+        {
+          "tick": 9600,
+          "length": 1240,
+          "midi": 62,
+          "velocity": 70
+        },
+        {
+          "tick": 11520,
+          "length": 1420,
+          "midi": 47,
+          "velocity": 70
+        },
+        {
+          "tick": 13440,
+          "length": 1240,
+          "midi": 53,
+          "velocity": 70
+        },
+        {
+          "tick": 15360,
+          "length": 780,
+          "midi": 53,
+          "velocity": 81
+        },
+        {
+          "tick": 16560,
+          "length": 500,
+          "midi": 57,
+          "velocity": 81
+        },
+        {
+          "tick": 17280,
+          "length": 650,
+          "midi": 53,
+          "velocity": 81
+        },
+        {
+          "tick": 18240,
+          "length": 600,
+          "midi": 60,
+          "velocity": 81
+        },
+        {
+          "tick": 19200,
+          "length": 780,
+          "midi": 55,
+          "velocity": 81
+        },
+        {
+          "tick": 20400,
+          "length": 500,
+          "midi": 59,
+          "velocity": 81
+        },
+        {
+          "tick": 21120,
+          "length": 650,
+          "midi": 55,
+          "velocity": 81
+        },
+        {
+          "tick": 22080,
+          "length": 600,
+          "midi": 62,
+          "velocity": 81
+        },
+        {
+          "tick": 23040,
+          "length": 1420,
+          "midi": 48,
+          "velocity": 63
+        },
+        {
+          "tick": 24960,
+          "length": 1240,
+          "midi": 55,
+          "velocity": 63
+        },
+        {
+          "tick": 26880,
+          "length": 2850,
+          "midi": 45,
+          "velocity": 63
+        }
+      ]
+    }
+  ]
+}

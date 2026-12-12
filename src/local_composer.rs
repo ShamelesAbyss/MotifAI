@@ -69,7 +69,32 @@ pub async fn compose(model: &str, brief: &str) -> Result<Score> {
     compose_at(ENDPOINT, model, brief).await
 }
 
+pub async fn compose_mosaic(model: &str, brief: &str) -> Result<Score> {
+    let response = request_plan(
+        ENDPOINT,
+        model,
+        brief,
+        crate::mosaic::SYSTEM,
+        crate::mosaic::schema(),
+    )
+    .await?;
+    crate::mosaic::arrange(&response)
+}
+
 async fn compose_at(endpoint: &str, model: &str, brief: &str) -> Result<Score> {
+    let response = request_plan(endpoint, model, brief,
+        "Produce a diatonic 4/4 instrumental draft using the supplied JSON schema. Tonic is a MIDI note from 48 to 59. Write 4 to 8 bars. Each bar has one diatonic triad (zero-based chord degree) and eight eighth-note melody slots: -1 rests, 0 to 13 ascending scale degrees starting one octave above tonic. Accent is velocity. Use recurring phrases with variation. Do not emit code or prose.",
+        schema()).await?;
+    convert(&response)
+}
+
+async fn request_plan(
+    endpoint: &str,
+    model: &str,
+    brief: &str,
+    system: &str,
+    schema: serde_json::Value,
+) -> Result<String> {
     let model = model.trim();
     let brief = brief.trim();
     ensure!(
@@ -90,10 +115,10 @@ async fn compose_at(endpoint: &str, model: &str, brief: &str) -> Result<Score> {
         .post(endpoint)
         .json(&json!({
             "model": model,
-            "system":"Produce a diatonic 4/4 instrumental draft using the supplied JSON schema. Tonic is a MIDI note from 48 to 59. Write 4 to 8 bars. Each bar has one diatonic triad (zero-based chord degree) and eight eighth-note melody slots: -1 rests, 0 to 13 ascending scale degrees starting one octave above tonic. Accent is velocity. Use recurring phrases with variation. Do not emit code or prose.",
+            "system": system,
             "prompt": brief,
             "stream": false,
-            "format": schema(),
+            "format": schema,
             "options": {"num_predict": 1024, "temperature": 0.6}
         }))
         .send()
@@ -137,7 +162,7 @@ async fn compose_at(endpoint: &str, model: &str, brief: &str) -> Result<Score> {
     let reply: Reply = serde_json::from_slice(&bytes)
         .map_err(|_| anyhow::anyhow!("invalid local Ollama response"))?;
     ensure!(reply.done, "local Ollama did not complete the plan");
-    convert(&reply.response)
+    Ok(reply.response)
 }
 
 fn convert(input: &str) -> Result<Score> {

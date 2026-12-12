@@ -131,3 +131,22 @@ motif-audio export-strudel examples/scores/quiet-orbit.json nocturne quiet-orbit
 The exporter validates music data first, separates overlapping notes into voices, then emits weighted rests and note segments with aligned gain values. One cycle is the whole score. No note rounding or quantization is introduced. **Clear**, **Nocturne** and **Pulse** change the synth, envelope, filter and room where appropriate, not MIDI pitches, timing, panning or the velocity-based dynamics. The native synths and Strudel synths are not sonically identical. The code has no user strings, script imports or model-provided JavaScript; existing Strudel terminal generation is unchanged. Arbitrary Strudel import is not implemented.
 
 The CI-only check uses the official Strudel 1.3.0 core, mini parser and transpiler, pinned in its separate npm lockfile. It evaluates only deterministic code emitted from known repository fixtures. It queries two cycles of both fixtures in all three palettes, checking exact tick alignment, pitch, overlap, pan and dynamics (624 events total). The Node check does not start speakers or measure the browser audio output. Test packages are not bundled with MotifAI. References: [mini-notation](https://strudel.cc/learn/mini-notation/), [synths](https://strudel.cc/learn/synths/), [effects](https://strudel.cc/learn/effects/).
+
+
+## Mosaic II · Form and motion
+
+**Mosaic form** in Local Composer is an opt-in alternative to Quick sketch. It asks an installed local Ollama model for two six-note motifs, eight harmonic roots, a mode and tempo, and three bounded musical choices: groove, development, and contrast character. The Rust arranger builds an eight-bar piece: opening, developed statement, contrasting statement and return. Lift raises the original in-scale, Mirror reflects its contour, and Echo shifts alternate onsets. Swing and Lilt delay selected offbeats without quantizing the rest of the score. A separately panned counterline answers selected bars. Intimate reduces contrast bass activity; Bloom spreads extended chord voices; Drive changes the bass rhythm and shortens the lead articulation. The first returning bar quotes the original motif, and the final bar uses a tonic chord and note with a short breath before the whole piece loops.
+
+The model does not choose arbitrary instruments, code, effects commands or file paths. The arranger deliberately makes structural guarantees the model does not have to follow consistently. The model's selection of notes, key and settings can still miss the user's prompt. Save, edit, compare, render or audition the result through the existing studio, and choose a Strudel palette separately. Quick sketch is unchanged.
+
+```sh
+motif-audio arrange-mosaic examples/scores/mosaic-violet-hour.plan.json violet-hour.json
+motif-audio export-strudel violet-hour.json nocturne violet-hour.strudel
+motif-audio render-score violet-hour.json violet-hour.wav
+motif-audio compose-mosaic YOUR_LOCAL_MODEL brief.txt my-mosaic.json
+```
+
+The checked-in **Violet Hour** plan is an authored engineering and musical fixture, not model output. CI tests its exact rest positions, section contrast, return, render length and clipping; it also compares events with the official Strudel pattern runtime. The live synth palette changes sound design without changing the score. This is an eight-bar form, not unrestricted composition or arbitrary Strudel import.
+
+
+**Amethyst Return** is a separate real-model trial using Ollama 0.40.7 and the same isolated CPU-only `qwen2.5:0.5b` checkpoint as Quiet Orbit. It rendered 822,857 stereo frames at 48 kHz, zero above-range samples, and exported a 1,159-byte type-1 MIDI file. The brief requested 112 BPM in A minor, a mirrored development, a busier contrast and a lilting return. The score keeps 112 BPM and the returning contour; the model lifted instead of mirroring, and chose the same six-note contour for the contrast lead. The contrast still has a faster bass figure, staggered extended chord notes and an answering part. That's an observed distinction between model choices and the arranger's guarantees, not an instruction-following guarantee. The exact [validated score](../examples/scores/mosaic-amethyst-return.json) is the evidence fixture; the native WAV SHA-256 was `7d0d39868a2c4dac72b33ceb7daa68ccbd09e5405b5e6428635cfb0f1fda1bff`. No artistic ranking or Windows audio device result is inferred.

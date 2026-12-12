@@ -98,6 +98,20 @@ jobs:
           assert orbit["audio"]["frames"] == 411429 and orbit["over_range_samples"] == 0
           assert [len(t["notes"]) for t in json.loads(orbit_path.read_bytes())["tracks"]] == [32, 12, 8]
           assert call("export-midi", orbit_path, output / "quiet-orbit.mid") == {"format": 1, "bytes": 620}
+          plan = Path("examples/scores/mosaic-violet-hour.plan.json").resolve()
+          mosaic = output / "violet-hour.json"
+          assert call("arrange-mosaic", plan, mosaic) == {"bars": 8, "bpm": 116, "tracks": 4}
+          scene = json.loads(mosaic.read_bytes())
+          def phrase(bar):
+              return [(n["tick"] % 3840, n["midi"]) for n in scene["tracks"][0]["notes"] if n["tick"] // 3840 == bar]
+          assert phrase(0) == phrase(6)
+          assert phrase(0) != phrase(2) and phrase(0) != phrase(4)
+          mosaic_audio = call("render-score", mosaic, output / "violet-hour.wav")
+          assert mosaic_audio["over_range_samples"] == 0
+          assert mosaic_audio["audio"]["frames"] == 794483
+          assert all(c["rms"] > 0.002 and c["clipped_samples"] == 0 for c in mosaic_audio["audio"]["channels"])
+          call("export-midi", mosaic, output / "violet-hour.mid")
+          call("export-strudel", mosaic, "nocturne", output / "violet-hour.strudel")
           rendered = call("render-score", score, mix)
           analysis = call("analyze", mix)
           assert analysis["level"] == rendered["audio"]
@@ -177,7 +191,7 @@ jobs:
         run: |
           npm ci --prefix scripts/strudel-check --ignore-scripts --no-audit --no-fund
           if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=.exe; else suffix=; fi
-          node scripts/strudel-check/check.mjs "target/release/motif-audio$suffix"
+          node scripts/strudel-check/check.mjs "target/release/motif-audio$suffix" euphonia-listening/violet-hour.json
           "target/release/motif-audio$suffix" export-strudel examples/scores/quiet-orbit.json nocturne euphonia-listening/quiet-orbit.strudel
       - name: Save listening preview and measurements
         uses: actions/upload-artifact@v4

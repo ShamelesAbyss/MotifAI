@@ -1,0 +1,11 @@
+{
+  "bpm": 116,
+  "tonic": 57,
+  "mode": "minor",
+  "motif": [0, 2, 4, 3, 2, 0],
+  "contrast_motif": [7, 6, 4, 7, 8, 4],
+  "harmony": [0, 5, 2, 6, 3, 5, 4, 0],
+  "development": "mirror",
+  "groove": "lilt",
+  "contrast": "drive"
+}

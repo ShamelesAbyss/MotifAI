@@ -13,7 +13,9 @@ motif-audio export-midi SCORE.json OUTPUT.mid\n\
 motif-audio vary-score SCORE.json TRACK SEED OUTPUT.json\n\
 motif-audio compare-score SCORE.json TRACK SEED\n\
 motif-audio compose-local MODEL BRIEF.txt OUTPUT.json\n\
-motif-audio export-strudel SCORE.json PALETTE OUTPUT.strudel";
+motif-audio export-strudel SCORE.json PALETTE OUTPUT.strudel\n\
+motif-audio arrange-mosaic PLAN.json OUTPUT.json\n\
+motif-audio compose-mosaic MODEL BRIEF.txt OUTPUT.json";
 
 fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -69,14 +71,27 @@ fn run() -> Result<()> {
             write_new(Path::new(output), code.as_bytes())?;
             serde_json::json!({"palette": palette.label(), "bytes": code.len()})
         }
-        [command, model, brief, output] if command == "compose-local" => {
+        [command, plan, output] if command == "arrange-mosaic" => {
+            let plan = String::from_utf8(read_bounded(Path::new(plan), 8192)?)
+                .context("plan must be valid UTF-8")?;
+            let score = strudel_forge::mosaic::arrange(&plan)?;
+            write_new(Path::new(output), &serde_json::to_vec_pretty(&score)?)?;
+            serde_json::json!({"bars": 8, "bpm": score.bpm, "tracks": score.tracks.len()})
+        }
+        [command, model, brief, output]
+            if command == "compose-local" || command == "compose-mosaic" =>
+        {
             let model = model.to_str().context("model name must be valid UTF-8")?;
             let brief = String::from_utf8(read_bounded(Path::new(brief), 2_000)?)
                 .context("brief must be valid UTF-8")?;
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            let score = runtime.block_on(strudel_forge::local_composer::compose(model, &brief))?;
+            let score = if command == "compose-mosaic" {
+                runtime.block_on(strudel_forge::local_composer::compose_mosaic(model, &brief))?
+            } else {
+                runtime.block_on(strudel_forge::local_composer::compose(model, &brief))?
+            };
             write_new(Path::new(output), &serde_json::to_vec_pretty(&score)?)?;
             serde_json::json!({"bars": score.length_ticks / 3840, "bpm": score.bpm,
                 "tracks": score.tracks.len()})

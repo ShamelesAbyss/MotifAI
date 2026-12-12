@@ -17,8 +17,13 @@ let tempo = null;
 globalThis.setcpm = (value) => { tempo = value; };
 try {
     let checked = 0;
-    for (const name of ['afterglow', 'quiet-orbit']) {
-        const source = resolve('examples/scores/' + name + '.json');
+    const fixtures = [
+        ['afterglow', resolve('examples/scores/afterglow.json')],
+        ['quiet-orbit', resolve('examples/scores/quiet-orbit.json')],
+        ['amethyst-return', resolve('examples/scores/mosaic-amethyst-return.json')],
+    ];
+    if (process.argv[3]) fixtures.push(['violet-hour', resolve(process.argv[3])]);
+    for (const [name, source] of fixtures) {
         const score = JSON.parse(readFileSync(source));
         const row = (begin, end, note, gain, pan) => [
             Math.round(begin), Math.round(end), note, +gain.toFixed(5), +pan.toFixed(3),

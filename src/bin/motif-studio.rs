@@ -15,7 +15,7 @@ use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, V
 use strudel_forge::{
     audio::{inspect, parse_score, read_bounded, wav_stereo, write_new, RATE},
     listening::{compare, Study},
-    local_composer::compose,
+    local_composer::{compose, compose_mosaic},
     project::Project,
     score::Score,
     spectral::{observe, Observation},
@@ -69,6 +69,8 @@ struct PendingStudy {
 struct LocalComposer {
     open: bool,
     strudel_palette: StrudelPalette,
+    mosaic: bool,
+    result_mosaic: bool,
     model: String,
     brief: String,
     status: String,
@@ -78,7 +80,7 @@ struct LocalComposer {
 
 impl LocalComposer {
     fn start(&mut self) -> Result<()> {
-        let (model, brief) = (self.model.clone(), self.brief.clone());
+        let (model, brief, mosaic) = (self.model.clone(), self.brief.clone(), self.mosaic);
         let (send, recv) = mpsc::channel();
         std::thread::Builder::new()
             .name("local-composer".into())
@@ -87,12 +89,17 @@ impl LocalComposer {
                     let rt = tokio::runtime::Builder::new_current_thread()
                         .enable_all()
                         .build()?;
-                    rt.block_on(compose(&model, &brief))
+                    if mosaic {
+                        rt.block_on(compose_mosaic(&model, &brief))
+                    } else {
+                        rt.block_on(compose(&model, &brief))
+                    }
                 })()
                 .map_err(|e| format!("{e:#}"));
                 let _ = send.send(result);
             })?;
         self.result = None;
+        self.result_mosaic = mosaic;
         self.pending = Some(recv);
         self.status = "Waiting for local Ollama (up to 90 seconds).".into();
         Ok(())
@@ -133,6 +140,14 @@ impl LocalComposer {
             ui.add_enabled_ui(self.pending.is_none(), |ui| {
                 ui.label("Installed model name");
                 ui.add(egui::TextEdit::singleline(&mut self.model).char_limit(100).hint_text("Exact model:tag"));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Form");
+                    ui.selectable_value(&mut self.mosaic, false, "Quick sketch");
+                    ui.selectable_value(&mut self.mosaic, true, "Mosaic form");
+                });
+                if self.mosaic {
+                    ui.small("Eight bars: opening motif, development, contrast, and return.");
+                }
                 ui.label("Composition brief");
                 ui.add(egui::TextEdit::multiline(&mut self.brief).char_limit(2000).desired_rows(3));
                 if ui.button("Request local draft").clicked() {
@@ -143,6 +158,9 @@ impl LocalComposer {
             });
             ui.label(&self.status);
             if let Some(score) = &self.result {
+                if self.result_mosaic {
+                    ui.small("1–2 Opening  ·  3–4 Development  ·  5–6 Contrast  ·  7–8 Return");
+                }
                 for track in &score.tracks {
                     ui.label(format!("{}: {} notes", track.name, track.notes.len()));
                 }
