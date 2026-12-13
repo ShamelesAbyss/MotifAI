@@ -260,3 +260,10 @@ motif-audio render-score amethyst-build.json amethyst-build.wav
 ```sh
 motif-audio audition-bars examples/scores/mosaic-amethyst-return.json 5 6 swell amethyst-comparison.wav
 ```
+
+**Mosaic Relay:** Turn on **Append another range** to audition a short arrangement in a different order, with a separate dynamics curve for each phrase. The second phrase starts on a quarter-note boundary; **Leave one beat between** adds one silent beat after that alignment. This is a score arrangement, not a waveform crossfade. Relay outputs preserve the source score and carry the same timing into WAV and Strudel snapshots. The total is still subject to the standard 30-second and polyphony limits. A/B auditions are for a single section.
+
+```sh
+motif-audio relay-bars examples/scores/mosaic-amethyst-return.json 5-6:build 1-2:swell breath amethyst-relay.json
+motif-audio render-score amethyst-relay.json amethyst-relay.wav
+```

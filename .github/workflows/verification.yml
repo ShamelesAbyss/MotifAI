@@ -321,6 +321,14 @@ jobs:
                   assert wav.getnframes() == stats["original"]["frames"] + 19200 + stats["shaped"]["frames"]
                   wav.setpos(stats["original"]["frames"])
                   assert wav.readframes(19200) == bytes(19200 * 4)
+              relay = pathlib.Path(tmp) / "relay.strudel"
+              studio_relay = pathlib.Path(tmp) / "studio-relay.json"
+              cli_relay = pathlib.Path(tmp) / "cli-relay.json"
+              assert "MOTIF_RELAY_VERIFIED=1" in subprocess.check_output([app, "--verify-relay", relay], timeout=30, text=True)
+              subprocess.check_call([audio, "import-strudel", relay, studio_relay], timeout=30)
+              grid = json.loads(subprocess.check_output([audio, "relay-bars", "examples/scores/afterglow.json", "2-2:build", "1-1:swell", "breath", cli_relay], timeout=30))
+              assert grid["second_start_tick"] == 4800 and grid["transition_ticks"] == 960
+              assert studio_relay.read_bytes() == cli_relay.read_bytes()
               if os.name == "nt":
                   assert pathlib.Path(prefix, "examples/scores/mosaic-amethyst-return.json").is_file()
 

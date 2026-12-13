@@ -19,6 +19,7 @@ motif-audio import-strudel INPUT.strudel OUTPUT.json\n\
 motif-audio extract-bars SCORE.json FIRST LAST OUTPUT.json\n\
 motif-audio shape-bars SCORE.json FIRST LAST CURVE OUTPUT.json\n\
 motif-audio audition-bars SCORE.json FIRST LAST CURVE OUTPUT.wav\n\
+motif-audio relay-bars SCORE.json A_FIRST-A_LAST:CURVE B_FIRST-B_LAST:CURVE tight|breath OUTPUT.json\n\
 motif-audio arrange-mosaic PLAN.json OUTPUT.json\n\
 motif-audio compose-mosaic MODEL BRIEF.txt OUTPUT.json";
 
@@ -131,6 +132,17 @@ fn run() -> Result<()> {
                 strudel_forge::audition::render(&score, parse(first)?, parse(last)?, dynamics)?;
             write_new(Path::new(output), &wave)?;
             serde_json::to_value(report)?
+        }
+        [command, source, first, second, transition, output] if command == "relay-bars" => {
+            use strudel_forge::relay::{join, Phrase, Transition};
+            let phrase = |v: &std::ffi::OsStr| {
+                Phrase::parse(v.to_str().context("invalid phrase specification")?)
+            };
+            let source = read_score(Path::new(source))?;
+            let transition = Transition::parse(transition.to_str().context("invalid transition")?)?;
+            let relay = join(&source, phrase(first)?, phrase(second)?, transition)?;
+            write_new(Path::new(output), &serde_json::to_vec_pretty(&relay.score)?)?;
+            serde_json::json!({"second_start_tick": relay.second_start_tick, "transition_ticks": relay.transition_ticks, "bpm":relay.score.bpm})
         }
         [command, plan, output] if command == "arrange-mosaic" => {
             let plan = String::from_utf8(read_bounded(Path::new(plan), 8192)?)

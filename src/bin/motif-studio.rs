@@ -213,6 +213,11 @@ struct Studio {
     scene_first: u32,
     scene_last: u32,
     scene_dynamics: strudel_forge::scenes::Dynamics,
+    relay_active: bool,
+    relay_first: u32,
+    relay_last: u32,
+    relay_dynamics: strudel_forge::scenes::Dynamics,
+    relay_breath: bool,
     project_path: String,
     project_title: String,
     draft: String,
@@ -247,6 +252,11 @@ impl Studio {
             scene_first: 1,
             scene_last: 2,
             scene_dynamics: Default::default(),
+            relay_active: false,
+            relay_first: 1,
+            relay_last: 2,
+            relay_dynamics: Default::default(),
+            relay_breath: false,
             project_path: String::new(),
             project_title: "Afterglow".into(),
             draft: AFTERGLOW.into(),
@@ -442,7 +452,25 @@ impl Studio {
 
     fn performance_score(&self) -> Result<Score> {
         let score = parse_score(self.draft.as_bytes())?;
-        if self.scene_active {
+        if self.scene_active && self.relay_active {
+            use strudel_forge::relay::{join, Phrase, Transition};
+            let first = Phrase {
+                first: self.scene_first,
+                last: self.scene_last,
+                dynamics: self.scene_dynamics,
+            };
+            let second = Phrase {
+                first: self.relay_first,
+                last: self.relay_last,
+                dynamics: self.relay_dynamics,
+            };
+            let transition = if self.relay_breath {
+                Transition::Breath
+            } else {
+                Transition::Tight
+            };
+            Ok(join(&score, first, second, transition)?.score)
+        } else if self.scene_active {
             strudel_forge::scenes::perform(
                 &score,
                 self.scene_first,
@@ -456,7 +484,18 @@ impl Studio {
 
     fn performance_output(&self, extension: &str) -> Result<PathBuf> {
         let path = self.output(extension)?;
-        if self.scene_active {
+        if self.scene_active && self.relay_active {
+            Ok(path.with_extension(format!(
+                "relay-{}-{}-{}-into-{}-{}-{}-{}.{extension}",
+                self.scene_first,
+                self.scene_last,
+                self.scene_dynamics.label(),
+                self.relay_first,
+                self.relay_last,
+                self.relay_dynamics.label(),
+                if self.relay_breath { "breath" } else { "tight" }
+            )))
+        } else if self.scene_active {
             Ok(path.with_extension(format!(
                 "bars-{}-{}-{}.{extension}",
                 self.scene_first,
@@ -511,6 +550,23 @@ impl Studio {
                 let bars = self.score.length_ticks.div_ceil(strudel_forge::scenes::TICKS_PER_BAR);
                 self.scene_first = self.scene_first.clamp(1, bars);
                 self.scene_last = self.scene_last.clamp(self.scene_first, bars);
+                ui.checkbox(&mut self.relay_active, "Append another range");
+                if self.relay_active {
+                    self.relay_first = self.relay_first.clamp(1, bars);
+                    self.relay_last = self.relay_last.clamp(self.relay_first, bars);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Then play bars");
+                        ui.add(egui::DragValue::new(&mut self.relay_first).range(1..=bars));
+                        ui.label("to");
+                        ui.add(egui::DragValue::new(&mut self.relay_last).range(self.relay_first..=bars.max(self.relay_first)));
+                        egui::ComboBox::from_id_salt("relay-dynamics").selected_text(self.relay_dynamics.label()).show_ui(ui, |ui| {
+                            for curve in strudel_forge::scenes::Dynamics::ALL {
+                                ui.selectable_value(&mut self.relay_dynamics, curve, curve.label());
+                            }
+                        });
+                        ui.checkbox(&mut self.relay_breath, "Leave one beat between");
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.label("First bar");
                     ui.add(egui::DragValue::new(&mut self.scene_first).range(1..=bars));
@@ -522,12 +578,12 @@ impl Studio {
                             ui.selectable_value(&mut self.scene_dynamics, curve, curve.label());
                         }
                     });
-                    if ui.add_enabled(self.result.is_none(), egui::Button::new("Render section WAV")).clicked() {
+                    if ui.add_enabled(self.result.is_none(), egui::Button::new(if self.relay_active { "Render relay WAV" } else { "Render section WAV" })).clicked() {
                         if let Err(e) = self.launch_scene_render() {
                             self.status = format!("{e:#}");
                         }
                     }
-                    let enabled = self.result.is_none()
+                    let enabled = self.result.is_none() && !self.relay_active
                         && self.scene_dynamics != strudel_forge::scenes::Dynamics::Original;
                     if ui.add_enabled(enabled, egui::Button::new("Render A/B WAV"))
                         .on_hover_text("Original first, 0.4-second gap, then the chosen curve.")
@@ -1412,6 +1468,28 @@ fn main() -> Result<()> {
             println!("MOTIF_SCENE_VERIFIED=1");
             return Ok(());
         }
+        if command == "--verify-relay" {
+            let mut studio = Studio::new(false)?;
+            let original = studio.score.clone();
+            studio.scene_active = true;
+            studio.scene_first = 2;
+            studio.scene_last = 2;
+            studio.scene_dynamics = strudel_forge::scenes::Dynamics::Build;
+            studio.relay_active = true;
+            studio.relay_first = 1;
+            studio.relay_last = 1;
+            studio.relay_dynamics = strudel_forge::scenes::Dynamics::Swell;
+            studio.relay_breath = true;
+            let performance = studio.performance_score()?;
+            ensure!(
+                performance.length_ticks == 8640 && studio.score == original,
+                "relay changed source or timing"
+            );
+            let code = export_snapshot(&performance, studio.strudel_palette)?;
+            write_new(Path::new(output), code.as_bytes())?;
+            println!("MOTIF_RELAY_VERIFIED=1");
+            return Ok(());
+        }
         if command == "--verify-audition" {
             use std::time::Duration;
             let mut studio = Studio::new(false)?;
@@ -1501,7 +1579,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-audition OUTPUT.wav | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-audition OUTPUT.wav | --verify-relay OUTPUT.strudel | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

@@ -5,6 +5,7 @@ pub mod local_composer;
 pub mod mosaic;
 pub mod notes;
 pub mod project;
+pub mod relay;
 pub mod scenes;
 #[path = "bin/motif_audio/score.rs"]
 pub mod score;
