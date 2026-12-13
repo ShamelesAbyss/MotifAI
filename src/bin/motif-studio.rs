@@ -475,6 +475,28 @@ impl Studio {
         Ok(())
     }
 
+    fn launch_ab_render(&mut self) -> Result<()> {
+        self.queue_ab_render(self.performance_output("ab.wav")?)
+    }
+
+    fn queue_ab_render(&mut self, path: PathBuf) -> Result<()> {
+        let score = parse_score(self.draft.as_bytes())?;
+        let (first, last, curve) = (self.scene_first, self.scene_last, self.scene_dynamics);
+        let (tx, rx) = mpsc::channel();
+        self.result = Some(rx);
+        self.status = "Rendering A/B: original, short pause, then shaped.".into();
+        std::thread::spawn(move || {
+            let task = || -> Result<(PathBuf, Observation)> {
+                let (bytes, _) = strudel_forge::audition::render(&score, first, last, curve)?;
+                let observed = observe(&bytes)?;
+                write_new(&path, &bytes)?;
+                Ok((path, observed))
+            };
+            let _ = tx.send(task().map_err(|e| format!("{e:#}")));
+        });
+        Ok(())
+    }
+
     fn strudel_panel(&mut self, ctx: &egui::Context) {
         if !self.strudel_open {
             return;
@@ -502,6 +524,16 @@ impl Studio {
                     });
                     if ui.add_enabled(self.result.is_none(), egui::Button::new("Render section WAV")).clicked() {
                         if let Err(e) = self.launch_scene_render() {
+                            self.status = format!("{e:#}");
+                        }
+                    }
+                    let enabled = self.result.is_none()
+                        && self.scene_dynamics != strudel_forge::scenes::Dynamics::Original;
+                    if ui.add_enabled(enabled, egui::Button::new("Render A/B WAV"))
+                        .on_hover_text("Original first, 0.4-second gap, then the chosen curve.")
+                        .clicked()
+                    {
+                        if let Err(e) = self.launch_ab_render() {
                             self.status = format!("{e:#}");
                         }
                     }
@@ -1380,6 +1412,29 @@ fn main() -> Result<()> {
             println!("MOTIF_SCENE_VERIFIED=1");
             return Ok(());
         }
+        if command == "--verify-audition" {
+            use std::time::Duration;
+            let mut studio = Studio::new(false)?;
+            let original = studio.score.clone();
+            studio.scene_active = true;
+            studio.scene_first = 2;
+            studio.scene_last = 2;
+            studio.scene_dynamics = strudel_forge::scenes::Dynamics::Build;
+            studio.queue_ab_render(PathBuf::from(output))?;
+            let (path, _) = studio
+                .result
+                .take()
+                .context("missing render worker")?
+                .recv_timeout(Duration::from_secs(20))?
+                .map_err(anyhow::Error::msg)?;
+            ensure!(studio.score == original, "audition changed the editor");
+            ensure!(
+                path == PathBuf::from(output),
+                "unexpected audition output path"
+            );
+            println!("MOTIF_AUDITION_VERIFIED=1");
+            return Ok(());
+        }
         if command == "--verify-note-edit" {
             let mut studio = Studio::new(false)?;
             let original = studio.score.clone();
@@ -1446,7 +1501,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-audition OUTPUT.wav | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

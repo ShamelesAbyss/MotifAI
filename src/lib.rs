@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod audition;
 pub mod listening;
 pub mod local_composer;
 pub mod mosaic;

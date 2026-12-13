@@ -311,6 +311,16 @@ jobs:
                       assert 1 <= note["velocity"] <= old["velocity"]
                       note["velocity"] = old["velocity"]
               assert edited == reference
+              original_then_build = pathlib.Path(tmp) / "studio-ab.wav"
+              cli_ab = pathlib.Path(tmp) / "cli-ab.wav"
+              assert "MOTIF_AUDITION_VERIFIED=1" in subprocess.check_output([app, "--verify-audition", original_then_build], timeout=30, text=True)
+              stats = json.loads(subprocess.check_output([audio, "audition-bars", "examples/scores/afterglow.json", "2", "2", "build", cli_ab], timeout=30))
+              assert cli_ab.read_bytes() == original_then_build.read_bytes()
+              with wave.open(str(cli_ab), "rb") as wav:
+                  assert wav.getframerate() == 48000 and wav.getnchannels() == 2
+                  assert wav.getnframes() == stats["original"]["frames"] + 19200 + stats["shaped"]["frames"]
+                  wav.setpos(stats["original"]["frames"])
+                  assert wav.readframes(19200) == bytes(19200 * 4)
               if os.name == "nt":
                   assert pathlib.Path(prefix, "examples/scores/mosaic-amethyst-return.json").is_file()
 

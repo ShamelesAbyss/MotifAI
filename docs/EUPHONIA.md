@@ -254,3 +254,9 @@ motif-audio export-strudel-snapshot amethyst-contrast.json nocturne amethyst-con
 motif-audio shape-bars examples/scores/mosaic-amethyst-return.json 5 6 build amethyst-build.json
 motif-audio render-score amethyst-build.json amethyst-build.wav
 ```
+
+**Mosaic A/B:** Select a non-original section curve and choose **Render A/B WAV**. Hear the untouched excerpt first, then 0.4 seconds of silence and the shaped take. Both passes keep their original gain; there is no normalization or crossfade. The CLI prints actual per-take peak/RMS/clipping and the exact frame where the second take starts; it writes one new WAV without touching the project.
+
+```sh
+motif-audio audition-bars examples/scores/mosaic-amethyst-return.json 5 6 swell amethyst-comparison.wav
+```

@@ -18,6 +18,7 @@ motif-audio export-strudel-snapshot SCORE.json PALETTE OUTPUT.strudel\n\
 motif-audio import-strudel INPUT.strudel OUTPUT.json\n\
 motif-audio extract-bars SCORE.json FIRST LAST OUTPUT.json\n\
 motif-audio shape-bars SCORE.json FIRST LAST CURVE OUTPUT.json\n\
+motif-audio audition-bars SCORE.json FIRST LAST CURVE OUTPUT.wav\n\
 motif-audio arrange-mosaic PLAN.json OUTPUT.json\n\
 motif-audio compose-mosaic MODEL BRIEF.txt OUTPUT.json";
 
@@ -115,6 +116,21 @@ fn run() -> Result<()> {
             let scene = perform(&source, first, last, curve)?;
             write_new(Path::new(output), &serde_json::to_vec_pretty(&scene)?)?;
             serde_json::json!({"first":first,"last":last,"curve":curve.label(),"ticks":scene.length_ticks,"bpm":scene.bpm})
+        }
+        [command, source, first, last, curve, output] if command == "audition-bars" => {
+            let parse = |v: &std::ffi::OsStr| -> Result<u32> {
+                Ok(v.to_str()
+                    .context("bar must be a positive integer")?
+                    .parse()?)
+            };
+            let dynamics = strudel_forge::scenes::Dynamics::parse(
+                curve.to_str().context("invalid curve name")?,
+            )?;
+            let score = read_score(Path::new(source))?;
+            let (wave, report) =
+                strudel_forge::audition::render(&score, parse(first)?, parse(last)?, dynamics)?;
+            write_new(Path::new(output), &wave)?;
+            serde_json::to_value(report)?
         }
         [command, plan, output] if command == "arrange-mosaic" => {
             let plan = String::from_utf8(read_bounded(Path::new(plan), 8192)?)
