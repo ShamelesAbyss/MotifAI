@@ -1141,6 +1141,15 @@ fn draw_observation(ui: &mut egui::Ui, evidence: &Observation) {
 }
 
 fn save_capture(path: &Path, image: &egui::ColorImage) -> Result<()> {
+    let dark = image
+        .pixels
+        .iter()
+        .filter(|p| p.r() < 90 && p.g() < 90 && p.b() < 100)
+        .count();
+    ensure!(
+        dark * 100 >= image.pixels.len() * 80,
+        "workbench capture did not retain the dark studio theme"
+    );
     let [width, height] = image.size;
     ensure!(
         width > 0 && height > 0 && width <= 4096 && height <= 4096,
@@ -1294,7 +1303,10 @@ fn main() -> Result<()> {
             style.window_fill = INK;
             style.override_text_color = Some(TEXT);
             style.selection.bg_fill = Color32::from_rgb(80, 56, 122);
-            cc.egui_ctx.set_visuals(style);
+            // Setting only the active visuals can paint the startup theme
+            // while eframe subsequently switches to the desktop system theme.
+            cc.egui_ctx.set_visuals_of(egui::Theme::Dark, style);
+            cc.egui_ctx.set_theme(egui::Theme::Dark);
             if smoke {
                 if let Some(state) = &cc.wgpu_render_state {
                     let adapter = state.adapter.get_info();

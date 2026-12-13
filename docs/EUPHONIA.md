@@ -198,3 +198,8 @@ flowchart LR
 ```
 
 Only the browser executes the Strudel interchange script. The native editor works from bounded data and does not interpret arbitrary Strudel input. A reverse path could cover deterministic static note literals with a conservative allowlist and exact-time fixtures; arbitrary JavaScript, LFOs, samples, random functions and nonlinear pattern transformations have no reliable general inverse to a finite Motif Score, so this preview does not offer silent or approximate import.
+
+
+### Windows visual qualification
+
+The first Alpha.2 Windows capture exposed a startup theme mismatch on a light-system runner: pale text and bright panels around the dark roll. The studio now explicitly selects its configured dark style instead of styling whichever desktop theme happens to be active during startup. The real framebuffer capture also rejects a washed-out background, so the native window and portable package cannot pass the screenshot gate with that regression. This change affects UI colors, not notes, project data or audio output.
