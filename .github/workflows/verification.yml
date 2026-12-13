@@ -342,6 +342,11 @@ jobs:
               assert "MOTIF_ANTIPHON_VERIFIED=1" in subprocess.check_output([app, "--verify-antiphon", antiphon], timeout=30, text=True)
               subprocess.check_call([audio, "answer-melody", fixture, "Call", "9", "minor", cli_antiphon], timeout=30)
               assert antiphon.read_bytes() == cli_antiphon.read_bytes()
+              resolve = pathlib.Path(tmp) / "studio-resolve.json"
+              cli_resolve = pathlib.Path(tmp) / "cli-resolve.json"
+              assert "MOTIF_ANTIPHON_VERIFIED=1" in subprocess.check_output([app, "--verify-antiphon-resolve", resolve], timeout=30, text=True)
+              subprocess.check_call([audio, "answer-melody", fixture, "Call", "9", "minor", "resolve", cli_resolve], timeout=30)
+              assert resolve.read_bytes() == cli_resolve.read_bytes() and resolve.read_bytes() != antiphon.read_bytes()
               if os.name == "nt":
                   assert pathlib.Path(prefix, fixture).is_file()
               if os.name == "nt":

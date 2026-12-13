@@ -35,6 +35,11 @@ try {
     const reply = join(tmp, 'night-dialogue-answer.json');
     execFileSync(app, ['answer-melody', resolve('examples/scores/night-dialogue.json'), 'Call', '9', 'minor', reply], {timeout: 10000});
     fixtures.push(['night-dialogue-answer', reply]);
+    for (const style of ['echo', 'resolve']) {
+        const output = join(tmp, `night-dialogue-${style}.json`);
+        execFileSync(app, ['answer-melody', resolve('examples/scores/night-dialogue.json'), 'Call', '9', 'minor', style, output], {timeout: 10000});
+        fixtures.push([`night-dialogue-${style}`, output]);
+    }
     for (const [name, source] of fixtures) {
         const score = JSON.parse(readFileSync(source));
         const row = (begin, end, note, gain, pan) => [

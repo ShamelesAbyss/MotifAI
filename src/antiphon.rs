@@ -33,6 +33,33 @@ impl Mode {
     }
 }
 
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub enum Style {
+    #[default]
+    Mirror,
+    Echo,
+    Resolve,
+}
+
+impl Style {
+    pub const ALL: [Self; 3] = [Self::Mirror, Self::Echo, Self::Resolve];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mirror => "mirror",
+            Self::Echo => "echo",
+            Self::Resolve => "resolve",
+        }
+    }
+
+    pub fn parse(name: &str) -> Result<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|s| s.label() == name)
+            .context("answer style must be mirror, echo, or resolve")
+    }
+}
+
 fn scale_pitch(raw: i16, tonic: u8, mode: Mode) -> u8 {
     let pattern = match mode {
         Mode::Major => MAJOR,
@@ -61,6 +88,16 @@ pub struct Answer {
 /// Place a compact reflection of the recent call only in the selected voice's
 /// observable rests. This is modal voice generation, not inferred harmony.
 pub fn derive(source: &Score, melody: &str, tonic: u8, mode: Mode) -> Result<Answer> {
+    derive_with_style(source, melody, tonic, mode, Style::Mirror)
+}
+
+pub fn derive_with_style(
+    source: &Score,
+    melody: &str,
+    tonic: u8,
+    mode: Mode,
+    style: Style,
+) -> Result<Answer> {
     source.validate(RATE)?;
     ensure!(tonic <= 11, "tonic must be a MIDI pitch class 0–11");
     ensure!(
@@ -101,9 +138,15 @@ pub fn derive(source: &Score, melody: &str, tonic: u8, mode: Mode) -> Result<Ans
         let mut pitched = Vec::with_capacity(3);
         let pivot = i16::from(end_note.midi) - 12;
         for n in recent {
-            let reflected = pivot + i16::from(recent[0].midi) - i16::from(n.midi);
+            let delta = i16::from(n.midi) - i16::from(recent[0].midi);
+            let target = pivot
+                + if style == Style::Mirror {
+                    -delta
+                } else {
+                    delta
+                };
             pitched.push((
-                scale_pitch(reflected, tonic, mode),
+                scale_pitch(target, tonic, mode),
                 (u16::from(n.velocity) * 3 / 4) as u8,
             ));
         }
@@ -112,13 +155,25 @@ pub fn derive(source: &Score, melody: &str, tonic: u8, mode: Mode) -> Result<Ans
         }
         // Reserve a breath at both ends and require room for a phrase, not a stray note.
         if start + SLOT + LENGTH + BREATH <= next {
-            for (j, (midi, velocity)) in pitched.into_iter().enumerate() {
-                let tick = start + u32::try_from(j)? * SLOT;
-                if tick + LENGTH + BREATH > next {
-                    break;
+            let capacity = 1 + (next - start - LENGTH - BREATH) / SLOT;
+            pitched.truncate(capacity as usize);
+            if style == Style::Resolve {
+                // Revoice the fitting notes along scale pitches toward the
+                // nearest tonic, including when a rest fits only two notes.
+                let opening = i16::from(pitched[0].0);
+                let tonic_pitch = (48i16..=72)
+                    .filter(|n| n.rem_euclid(12) == i16::from(tonic))
+                    .min_by_key(|n| ((n - opening).abs(), *n))
+                    .expect("two full octaves");
+                let last = (pitched.len() - 1) as i16;
+                for (step, (midi, _)) in pitched.iter_mut().enumerate() {
+                    let target = opening + (tonic_pitch - opening) * step as i16 / last;
+                    *midi = scale_pitch(target, tonic, mode);
                 }
+            }
+            for (j, (midi, velocity)) in pitched.into_iter().enumerate() {
                 answer.push(Note {
-                    tick,
+                    tick: start + u32::try_from(j)? * SLOT,
                     length: LENGTH,
                     midi,
                     velocity: velocity.max(1),
@@ -185,6 +240,25 @@ mod tests {
             derive(&source, "Call", 9, Mode::Minor).unwrap().score,
             result.score
         );
+    }
+
+    #[test]
+    fn styles_change_contour_but_not_rhythm_and_resolve_to_the_tonic() {
+        let s = parse_score(include_bytes!("../examples/scores/night-dialogue.json")).unwrap();
+        let all =
+            Style::ALL.map(|style| derive_with_style(&s, "Call", 9, Mode::Minor, style).unwrap());
+        let lines = all
+            .each_ref()
+            .map(|a| &a.score.tracks.last().unwrap().notes);
+        let grid = |line: &[Note]| line.iter().map(|n| (n.tick, n.length)).collect::<Vec<_>>();
+        assert_eq!(grid(lines[0]), grid(lines[1]));
+        assert_eq!(grid(lines[0]), grid(lines[2]));
+        assert_ne!(lines[0], lines[1]);
+        assert_ne!(lines[1], lines[2]);
+        assert!(lines[2]
+            .chunks_exact(3)
+            .all(|phrase| phrase.last().unwrap().midi % 12 == 9));
+        assert!(Style::parse("arbitrary").is_err());
     }
 
     #[test]

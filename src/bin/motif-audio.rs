@@ -22,7 +22,7 @@ motif-audio audition-bars SCORE.json FIRST LAST CURVE OUTPUT.wav\n\
 motif-audio relay-bars SCORE.json A_FIRST-A_LAST:CURVE B_FIRST-B_LAST:CURVE tight|breath OUTPUT.json\n\
 motif-audio save-relay-sketch SCORE.json FIRST-LAST:CURVE FIRST-LAST:CURVE tight|breath OUTPUT.relay.json\n\
 motif-audio resolve-relay-sketch INPUT.relay.json OUTPUT.json\n\
-motif-audio answer-melody SCORE.json TRACK TONIC_PITCH_CLASS major|minor OUTPUT.json\n\
+motif-audio answer-melody SCORE.json TRACK TONIC_PITCH_CLASS major|minor [mirror|echo|resolve] OUTPUT.json\n\
 motif-audio arrange-mosaic PLAN.json OUTPUT.json\n\
 motif-audio compose-mosaic MODEL BRIEF.txt OUTPUT.json";
 
@@ -168,8 +168,16 @@ fn run() -> Result<()> {
             write_new(Path::new(output), &serde_json::to_vec_pretty(&relay.score)?)?;
             serde_json::json!({"second_start_tick": relay.second_start_tick, "transition_ticks": relay.transition_ticks, "bpm":relay.score.bpm})
         }
-        [command, source, track, tonic, mode, output] if command == "answer-melody" => {
-            use strudel_forge::antiphon::{derive, Mode};
+        [command, source, track, tonic, mode, tail @ ..] if command == "answer-melody" => {
+            use strudel_forge::antiphon::{derive_with_style, Mode, Style};
+            let (style, output) = match tail {
+                [output] => (Style::Mirror, output),
+                [style, output] => (
+                    Style::parse(style.to_str().context("invalid answer style")?)?,
+                    output,
+                ),
+                _ => bail!("expected output path and optional mirror, echo, or resolve"),
+            };
             let score = read_score(Path::new(source))?;
             let track = track.to_str().context("track name must be valid UTF-8")?;
             let tonic = tonic
@@ -177,7 +185,7 @@ fn run() -> Result<()> {
                 .context("invalid tonic pitch class")?
                 .parse()?;
             let mode = Mode::parse(mode.to_str().context("invalid mode")?)?;
-            let answer = derive(&score, track, tonic, mode)?;
+            let answer = derive_with_style(&score, track, tonic, mode, style)?;
             write_new(
                 Path::new(output),
                 &serde_json::to_vec_pretty(&answer.score)?,

@@ -206,6 +206,7 @@ struct StagedAnswer {
     selected: usize,
     tonic: u8,
     mode: strudel_forge::antiphon::Mode,
+    style: strudel_forge::antiphon::Style,
     answer: strudel_forge::antiphon::Answer,
 }
 
@@ -217,6 +218,7 @@ struct Studio {
     antiphon_open: bool,
     antiphon_tonic: u8,
     antiphon_mode: strudel_forge::antiphon::Mode,
+    antiphon_style: strudel_forge::antiphon::Style,
     antiphon_pending: Option<StagedAnswer>,
     strudel_palette: StrudelPalette,
     strudel_path: String,
@@ -261,6 +263,7 @@ impl Studio {
             antiphon_open: false,
             antiphon_tonic: 9,
             antiphon_mode: strudel_forge::antiphon::Mode::Minor,
+            antiphon_style: strudel_forge::antiphon::Style::Mirror,
             antiphon_pending: None,
             strudel_palette: StrudelPalette::default(),
             strudel_path: String::new(),
@@ -620,17 +623,19 @@ impl Studio {
             .tracks
             .get(self.selected)
             .context("choose a melody track first")?;
-        let answer = strudel_forge::antiphon::derive(
+        let answer = strudel_forge::antiphon::derive_with_style(
             &source,
             &track.name,
             self.antiphon_tonic,
             self.antiphon_mode,
+            self.antiphon_style,
         )?;
         self.antiphon_pending = Some(StagedAnswer {
             draft: self.draft.clone(),
             selected: self.selected,
             tonic: self.antiphon_tonic,
             mode: self.antiphon_mode,
+            style: self.antiphon_style,
             answer,
         });
         Ok(())
@@ -645,8 +650,9 @@ impl Studio {
             candidate.draft == self.draft
                 && candidate.selected == self.selected
                 && candidate.tonic == self.antiphon_tonic
-                && candidate.mode == self.antiphon_mode,
-            "the score, source track or key changed; preview again"
+                && candidate.mode == self.antiphon_mode
+                && candidate.style == self.antiphon_style,
+            "the score, source track, key or style changed; preview again"
         );
         Ok(candidate)
     }
@@ -684,7 +690,7 @@ impl Studio {
         if !self.antiphon_open {
             return;
         }
-        use strudel_forge::antiphon::Mode;
+        use strudel_forge::antiphon::{Mode, Style};
         const PITCH_CLASSES: [&str; 12] = [
             "C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B",
         ];
@@ -704,6 +710,11 @@ impl Studio {
                         ui.selectable_value(&mut self.antiphon_mode,mode,mode.label());
                     }
                 });
+                egui::ComboBox::from_id_salt("antiphon-style").selected_text(self.antiphon_style.label()).show_ui(ui, |ui| {
+                    for style in Style::ALL {
+                        ui.selectable_value(&mut self.antiphon_style,style,style.label());
+                    }
+                });
                 if ui.button("Preview notes").clicked() {
                     self.status = self.stage_answer().map_or_else(|e| format!("{e:#}"), |_| "Answer staged. The editor is unchanged.".into());
                 }
@@ -715,7 +726,7 @@ impl Studio {
                     if ui.add_enabled(ready,egui::Button::new("Render preview WAV")).clicked() {
                         let result = (|| -> Result<()> {
                             let score = self.current_answer()?.answer.score.clone();
-                            let path = self.output("antiphon.wav")?;
+                            let path = self.output(&format!("antiphon-{}.wav",self.antiphon_style.label()))?;
                             self.queue_render(score,None,path);
                             Ok(())
                         })();
@@ -726,7 +737,7 @@ impl Studio {
                     }
                 });
             } else if self.antiphon_pending.is_some() {
-                ui.small("The score, source track or key changed. Preview again.");
+                ui.small("The score, source track, key or style changed. Preview again.");
             }
             ui.label(&self.status);
         });
@@ -1684,7 +1695,7 @@ fn main() -> Result<()> {
             println!("MOTIF_SCENE_VERIFIED=1");
             return Ok(());
         }
-        if command == "--verify-antiphon" {
+        if command == "--verify-antiphon" || command == "--verify-antiphon-resolve" {
             let mut studio = Studio::new(false)?;
             let raw = include_str!("../../examples/scores/night-dialogue.json");
             let original = parse_score(raw.as_bytes())?;
@@ -1701,6 +1712,17 @@ fn main() -> Result<()> {
                 "stale answer was adopted"
             );
             studio.antiphon_tonic = 9;
+            studio.stage_answer()?;
+            studio.antiphon_style = strudel_forge::antiphon::Style::Echo;
+            ensure!(
+                studio.adopt_answer().is_err(),
+                "stale answer style was adopted"
+            );
+            studio.antiphon_style = if command == "--verify-antiphon-resolve" {
+                strudel_forge::antiphon::Style::Resolve
+            } else {
+                strudel_forge::antiphon::Style::Mirror
+            };
             studio.stage_answer()?;
             studio.adopt_answer()?;
             ensure!(
@@ -1852,7 +1874,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-audition OUTPUT.wav | --verify-relay OUTPUT.strudel | --verify-relay-sketch OUTPUT.relay.json | --verify-antiphon OUTPUT.json | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-audition OUTPUT.wav | --verify-relay OUTPUT.strudel | --verify-relay-sketch OUTPUT.relay.json | --verify-antiphon OUTPUT.json | --verify-antiphon-resolve OUTPUT.json | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
