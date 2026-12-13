@@ -247,3 +247,10 @@ motif-audio extract-bars examples/scores/mosaic-amethyst-return.json 5 6 amethys
 motif-audio render-score amethyst-contrast.json amethyst-contrast.wav
 motif-audio export-strudel-snapshot amethyst-contrast.json nocturne amethyst-contrast.strudel
 ```
+
+**Mosaic Arc:** Choose **original**, **build**, **recede**, or **swell** beside the bar range. The selected curve is baked into the excerpt’s note velocities and carried into native WAV, Strudel gain and round-trip files. It keeps pitches, rhythm, mix and the source score intact. The curves soften note attacks toward 55% of their original velocity at their quiet end; they are not waveform fades or extra gain. Curve-specific output names let you audition each version side by side.
+
+```sh
+motif-audio shape-bars examples/scores/mosaic-amethyst-return.json 5 6 build amethyst-build.json
+motif-audio render-score amethyst-build.json amethyst-build.wav
+```

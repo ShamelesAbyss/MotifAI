@@ -212,6 +212,7 @@ struct Studio {
     scene_active: bool,
     scene_first: u32,
     scene_last: u32,
+    scene_dynamics: strudel_forge::scenes::Dynamics,
     project_path: String,
     project_title: String,
     draft: String,
@@ -245,6 +246,7 @@ impl Studio {
             scene_active: false,
             scene_first: 1,
             scene_last: 2,
+            scene_dynamics: Default::default(),
             project_path: String::new(),
             project_title: "Afterglow".into(),
             draft: AFTERGLOW.into(),
@@ -441,7 +443,12 @@ impl Studio {
     fn performance_score(&self) -> Result<Score> {
         let score = parse_score(self.draft.as_bytes())?;
         if self.scene_active {
-            strudel_forge::scenes::excerpt(&score, self.scene_first, self.scene_last)
+            strudel_forge::scenes::perform(
+                &score,
+                self.scene_first,
+                self.scene_last,
+                self.scene_dynamics,
+            )
         } else {
             Ok(score)
         }
@@ -451,8 +458,10 @@ impl Studio {
         let path = self.output(extension)?;
         if self.scene_active {
             Ok(path.with_extension(format!(
-                "bars-{}-{}.{extension}",
-                self.scene_first, self.scene_last
+                "bars-{}-{}-{}.{extension}",
+                self.scene_first,
+                self.scene_last,
+                self.scene_dynamics.label()
             )))
         } else {
             Ok(path)
@@ -485,13 +494,19 @@ impl Studio {
                     ui.add(egui::DragValue::new(&mut self.scene_first).range(1..=bars));
                     ui.label("Last bar");
                     ui.add(egui::DragValue::new(&mut self.scene_last).range(self.scene_first..=bars.max(self.scene_first)));
+                    ui.label("Dynamics");
+                    egui::ComboBox::from_id_salt("scene-dynamics").selected_text(self.scene_dynamics.label()).show_ui(ui, |ui| {
+                        for curve in strudel_forge::scenes::Dynamics::ALL {
+                            ui.selectable_value(&mut self.scene_dynamics, curve, curve.label());
+                        }
+                    });
                     if ui.add_enabled(self.result.is_none(), egui::Button::new("Render section WAV")).clicked() {
                         if let Err(e) = self.launch_scene_render() {
                             self.status = format!("{e:#}");
                         }
                     }
                 });
-                ui.small("Section export leaves the editor unchanged. Held notes are clipped and start a fresh attack at the excerpt edge.");
+                ui.small("Section export leaves the editor unchanged. Held notes retrigger at the excerpt edge. A dynamics curve changes note attacks, not pitches or timing.");
             }
             ui.horizontal_wrapped(|ui| {
                 for (id, label) in [(0, "Open in Strudel"), (1, "Copy code"), (2, "Export .strudel"), (3, "Save round-trip .strudel")] {
@@ -1346,12 +1361,15 @@ fn main() -> Result<()> {
         }
     }
     if let [command, output] = args.as_slice() {
-        if command == "--verify-scene" {
+        if command == "--verify-scene" || command == "--verify-scene-build" {
             let mut studio = Studio::new(false)?;
             let original = studio.score.clone();
             studio.scene_active = true;
             studio.scene_first = 2;
             studio.scene_last = 2;
+            if command == "--verify-scene-build" {
+                studio.scene_dynamics = strudel_forge::scenes::Dynamics::Build;
+            }
             let excerpt = studio.performance_score()?;
             ensure!(
                 excerpt.length_ticks == 3840 && studio.score == original,
@@ -1428,7 +1446,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

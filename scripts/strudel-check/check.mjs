@@ -23,6 +23,12 @@ try {
         ['amethyst-return', resolve('examples/scores/mosaic-amethyst-return.json')],
     ];
     if (process.argv[3]) fixtures.push(['violet-hour', resolve(process.argv[3])]);
+    // Exercise shaped score velocities against the actual Strudel gain events.
+    for (const motion of ['build', 'recede', 'swell']) {
+        const output = join(tmp, `amethyst-${motion}.json`);
+        execFileSync(app, ['shape-bars', fixtures[2][1], '5', '6', motion, output], {timeout: 10000});
+        fixtures.push([`amethyst-${motion}`, output]);
+    }
     for (const [name, source] of fixtures) {
         const score = JSON.parse(readFileSync(source));
         const row = (begin, end, note, gain, pan) => [

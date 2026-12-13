@@ -296,6 +296,21 @@ jobs:
               subprocess.check_call([audio, "import-strudel", scene_strudel, scene_json], timeout=30)
               subprocess.check_call([audio, "extract-bars", "examples/scores/afterglow.json", "2", "2", cli_json], timeout=30)
               assert json.loads(scene_json.read_bytes()) == json.loads(cli_json.read_bytes())
+              arc = pathlib.Path(tmp) / "build.strudel"
+              assert "MOTIF_SCENE_VERIFIED=1" in subprocess.check_output([app, "--verify-scene-build", arc], timeout=30, text=True)
+              from_studio = pathlib.Path(tmp) / "build-studio.json"
+              from_cli = pathlib.Path(tmp) / "build-cli.json"
+              subprocess.check_call([audio, "import-strudel", arc, from_studio], timeout=30)
+              subprocess.check_call([audio, "shape-bars", "examples/scores/afterglow.json", "2", "2", "build", from_cli], timeout=30)
+              edited = json.loads(from_studio.read_bytes())
+              assert edited == json.loads(from_cli.read_bytes())
+              reference = json.loads(scene_json.read_bytes())
+              assert edited != reference
+              for target, original_track in zip(edited["tracks"], reference["tracks"], strict=True):
+                  for note, old in zip(target["notes"], original_track["notes"], strict=True):
+                      assert 1 <= note["velocity"] <= old["velocity"]
+                      note["velocity"] = old["velocity"]
+              assert edited == reference
               if os.name == "nt":
                   assert pathlib.Path(prefix, "examples/scores/mosaic-amethyst-return.json").is_file()
 
