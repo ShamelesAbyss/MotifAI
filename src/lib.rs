@@ -1,3 +1,4 @@
+pub mod antiphon;
 pub mod audio;
 pub mod audition;
 pub mod listening;

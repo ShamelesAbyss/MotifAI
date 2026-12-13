@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "bpm": 96,
+  "length_ticks": 15360,
+  "tracks": [
+    {
+      "name": "Call",
+      "instrument": "reed",
+      "gain": 56,
+      "pan": -26,
+      "notes": [
+        {
+          "tick": 0,
+          "length": 430,
+          "midi": 69,
+          "velocity": 87
+        },
+        {
+          "tick": 600,
+          "length": 400,
+          "midi": 72,
+          "velocity": 74
+        },
+        {
+          "tick": 1200,
+          "length": 600,
+          "midi": 76,
+          "velocity": 82
+        },
+        {
+          "tick": 3840,
+          "length": 430,
+          "midi": 74,
+          "velocity": 87
+        },
+        {
+          "tick": 4440,
+          "length": 400,
+          "midi": 72,
+          "velocity": 74
+        },
+        {
+          "tick": 5040,
+          "length": 600,
+          "midi": 69,
+          "velocity": 82
+        },
+        {
+          "tick": 7680,
+          "length": 430,
+          "midi": 67,
+          "velocity": 87
+        },
+        {
+          "tick": 8280,
+          "length": 400,
+          "midi": 71,
+          "velocity": 74
+        },
+        {
+          "tick": 8880,
+          "length": 600,
+          "midi": 74,
+          "velocity": 82
+        },
+        {
+          "tick": 11520,
+          "length": 430,
+          "midi": 72,
+          "velocity": 87
+        },
+        {
+          "tick": 12120,
+          "length": 400,
+          "midi": 71,
+          "velocity": 74
+        },
+        {
+          "tick": 12720,
+          "length": 600,
+          "midi": 69,
+          "velocity": 82
+        }
+      ]
+    },
+    {
+      "name": "Night bed",
+      "instrument": "sine",
+      "gain": 25,
+      "pan": 0,
+      "notes": [
+        {
+          "tick": 0,
+          "length": 3700,
+          "midi": 45,
+          "velocity": 45
+        },
+        {
+          "tick": 0,
+          "length": 3700,
+          "midi": 52,
+          "velocity": 45
+        },
+        {
+          "tick": 0,
+          "length": 3700,
+          "midi": 57,
+          "velocity": 45
+        },
+        {
+          "tick": 3840,
+          "length": 3700,
+          "midi": 41,
+          "velocity": 45
+        },
+        {
+          "tick": 3840,
+          "length": 3700,
+          "midi": 48,
+          "velocity": 45
+        },
+        {
+          "tick": 3840,
+          "length": 3700,
+          "midi": 53,
+          "velocity": 45
+        },
+        {
+          "tick": 7680,
+          "length": 3700,
+          "midi": 43,
+          "velocity": 45
+        },
+        {
+          "tick": 7680,
+          "length": 3700,
+          "midi": 50,
+          "velocity": 45
+        },
+        {
+          "tick": 7680,
+          "length": 3700,
+          "midi": 55,
+          "velocity": 45
+        },
+        {
+          "tick": 11520,
+          "length": 3700,
+          "midi": 45,
+          "velocity": 45
+        },
+        {
+          "tick": 11520,
+          "length": 3700,
+          "midi": 52,
+          "velocity": 45
+        },
+        {
+          "tick": 11520,
+          "length": 3700,
+          "midi": 57,
+          "velocity": 45
+        }
+      ]
+    }
+  ]
+}

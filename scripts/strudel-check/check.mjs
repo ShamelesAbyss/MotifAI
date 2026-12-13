@@ -32,6 +32,9 @@ try {
     const relay = join(tmp, 'amethyst-relay.json');
     execFileSync(app, ['relay-bars', fixtures[2][1], '5-6:build', '1-2:swell', 'breath', relay], {timeout: 10000});
     fixtures.push(['amethyst-relay', relay]);
+    const reply = join(tmp, 'night-dialogue-answer.json');
+    execFileSync(app, ['answer-melody', resolve('examples/scores/night-dialogue.json'), 'Call', '9', 'minor', reply], {timeout: 10000});
+    fixtures.push(['night-dialogue-answer', reply]);
     for (const [name, source] of fixtures) {
         const score = JSON.parse(readFileSync(source));
         const row = (begin, end, note, gain, pan) => [

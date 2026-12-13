@@ -22,6 +22,7 @@ motif-audio audition-bars SCORE.json FIRST LAST CURVE OUTPUT.wav\n\
 motif-audio relay-bars SCORE.json A_FIRST-A_LAST:CURVE B_FIRST-B_LAST:CURVE tight|breath OUTPUT.json\n\
 motif-audio save-relay-sketch SCORE.json FIRST-LAST:CURVE FIRST-LAST:CURVE tight|breath OUTPUT.relay.json\n\
 motif-audio resolve-relay-sketch INPUT.relay.json OUTPUT.json\n\
+motif-audio answer-melody SCORE.json TRACK TONIC_PITCH_CLASS major|minor OUTPUT.json\n\
 motif-audio arrange-mosaic PLAN.json OUTPUT.json\n\
 motif-audio compose-mosaic MODEL BRIEF.txt OUTPUT.json";
 
@@ -166,6 +167,22 @@ fn run() -> Result<()> {
             let relay = strudel_forge::sketch::Sketch::open(Path::new(source))?.resolve()?;
             write_new(Path::new(output), &serde_json::to_vec_pretty(&relay.score)?)?;
             serde_json::json!({"second_start_tick": relay.second_start_tick, "transition_ticks": relay.transition_ticks, "bpm":relay.score.bpm})
+        }
+        [command, source, track, tonic, mode, output] if command == "answer-melody" => {
+            use strudel_forge::antiphon::{derive, Mode};
+            let score = read_score(Path::new(source))?;
+            let track = track.to_str().context("track name must be valid UTF-8")?;
+            let tonic = tonic
+                .to_str()
+                .context("invalid tonic pitch class")?
+                .parse()?;
+            let mode = Mode::parse(mode.to_str().context("invalid mode")?)?;
+            let answer = derive(&score, track, tonic, mode)?;
+            write_new(
+                Path::new(output),
+                &serde_json::to_vec_pretty(&answer.score)?,
+            )?;
+            serde_json::json!({"phrases":answer.phrases,"notes":answer.notes,"bpm":answer.score.bpm})
         }
         [command, plan, output] if command == "arrange-mosaic" => {
             let plan = String::from_utf8(read_bounded(Path::new(plan), 8192)?)

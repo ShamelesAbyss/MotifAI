@@ -274,3 +274,11 @@ motif-audio render-score amethyst-relay.json amethyst-relay.wav
 motif-audio save-relay-sketch examples/scores/mosaic-amethyst-return.json 5-6:build 1-2:swell breath amethyst.relay.json
 motif-audio resolve-relay-sketch amethyst.relay.json amethyst-arranged.json
 ```
+
+**Mosaic Antiphon** writes a quiet, separately editable answer track instead of doubling the melody. It reflects the recent call into the selected major or natural-minor scale, then places replies only in genuine rests on the selected monophonic track, with breathing room on both sides. Overlapping or too-busy melodies are rejected rather than rewritten. The tonal center is explicit (0=C, 9=A); the tool does not guess a key or promise chord-by-chord consonance. The included *Night Dialogue* study supplies four deliberately spaced A-minor calls.
+
+```sh
+motif-audio answer-melody examples/scores/night-dialogue.json Call 9 minor night-answer.json
+motif-audio render-score night-answer.json night-answer.wav
+motif-audio export-strudel-snapshot night-answer.json nocturne night-answer.strudel
+```
