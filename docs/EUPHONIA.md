@@ -282,3 +282,5 @@ motif-audio answer-melody examples/scores/night-dialogue.json Call 9 minor night
 motif-audio render-score night-answer.json night-answer.wav
 motif-audio export-strudel-snapshot night-answer.json nocturne night-answer.strudel
 ```
+
+In Studio, select a monophonic track and open **Antiphon…**. Set the key and choose **Preview notes** to see the reply count without touching the editor. **Render preview WAV** auditions the proposed mix without adopting it. **Add as editable track** makes the reply part of the current editor score; use normal project saving or Strudel export to keep it. Changing the score, selected track, tonic or mode invalidates the staged preview. To try the included study, load `examples/scores/night-dialogue.json` and choose the Call track in A minor.

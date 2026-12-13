@@ -336,6 +336,14 @@ jobs:
               assert data["project"]["score"] == base and data["project"]["selected_track"] == 2
               subprocess.check_call([audio, "resolve-relay-sketch", sketch, restored], timeout=30)
               assert restored.read_bytes() == cli_relay.read_bytes()
+              antiphon = pathlib.Path(tmp) / "studio-answer.json"
+              cli_antiphon = pathlib.Path(tmp) / "cli-answer.json"
+              fixture = "examples/scores/night-dialogue.json"
+              assert "MOTIF_ANTIPHON_VERIFIED=1" in subprocess.check_output([app, "--verify-antiphon", antiphon], timeout=30, text=True)
+              subprocess.check_call([audio, "answer-melody", fixture, "Call", "9", "minor", cli_antiphon], timeout=30)
+              assert antiphon.read_bytes() == cli_antiphon.read_bytes()
+              if os.name == "nt":
+                  assert pathlib.Path(prefix, fixture).is_file()
               if os.name == "nt":
                   assert pathlib.Path(prefix, "examples/scores/mosaic-amethyst-return.json").is_file()
 

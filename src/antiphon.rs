@@ -11,12 +11,19 @@ const BREATH: u32 = 120;
 const MAJOR: [i16; 7] = [0, 2, 4, 5, 7, 9, 11];
 const MINOR: [i16; 7] = [0, 2, 3, 5, 7, 8, 10];
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Major,
     Minor,
 }
 impl Mode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Major => "major",
+            Self::Minor => "minor",
+        }
+    }
+
     pub fn parse(text: &str) -> Result<Self> {
         match text {
             "major" => Ok(Self::Major),
