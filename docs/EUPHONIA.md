@@ -235,3 +235,15 @@ motif-audio import-strudel afterglow-reprise.strudel restored.json
 motif-audio import-strudel examples/strudel/returning-light.strudel returning-light.json
 motif-audio render-score returning-light.json returning-light.wav
 ```
+
+### Mosaic Scenes: take a section without losing the song
+
+In the Strudel panel, enable **Use only a bar range**, enter inclusive bar numbers, and render a section WAV or export the same excerpt to Strudel. The source score and project snapshots stay unchanged. Section WAVs include the selected bars in the filename and never overwrite an existing file. A held note that crosses either boundary is clipped; touching the first boundary starts a fresh synth attack, so the result is a score-domain excerpt rather than a cut from a recording. Selecting through the last bar preserves its original partial length and silence.
+
+The same crop is available without the desktop or a model:
+
+```sh
+motif-audio extract-bars examples/scores/mosaic-amethyst-return.json 5 6 amethyst-contrast.json
+motif-audio render-score amethyst-contrast.json amethyst-contrast.wav
+motif-audio export-strudel-snapshot amethyst-contrast.json nocturne amethyst-contrast.strudel
+```

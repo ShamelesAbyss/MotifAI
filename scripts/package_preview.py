@@ -16,7 +16,12 @@ commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=Tr
 version = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-alpha\.[0-9]+)?", version):
     raise SystemExit("expected an explicit stable or alpha package version")
-status = "engineering preview" if "-alpha." in version else "stable release"
+if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--stable"):
+    raise SystemExit("usage: package_preview.py BINARY_DIR [--stable]")
+stable = len(sys.argv) == 3
+if stable and "-alpha." in version:
+    raise SystemExit("cannot package an alpha as stable")
+status = "stable release" if stable else "engineering preview"
 
 def digest(path):
     with path.open("rb") as f:

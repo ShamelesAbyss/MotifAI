@@ -209,6 +209,9 @@ struct Studio {
     strudel_palette: StrudelPalette,
     strudel_path: String,
     strudel_pending: Option<(Score, Origin)>,
+    scene_active: bool,
+    scene_first: u32,
+    scene_last: u32,
     project_path: String,
     project_title: String,
     draft: String,
@@ -239,6 +242,9 @@ impl Studio {
             strudel_palette: StrudelPalette::default(),
             strudel_path: String::new(),
             strudel_pending: None,
+            scene_active: false,
+            scene_first: 1,
+            scene_last: 2,
             project_path: String::new(),
             project_title: "Afterglow".into(),
             draft: AFTERGLOW.into(),
@@ -432,6 +438,34 @@ impl Studio {
         Ok(())
     }
 
+    fn performance_score(&self) -> Result<Score> {
+        let score = parse_score(self.draft.as_bytes())?;
+        if self.scene_active {
+            strudel_forge::scenes::excerpt(&score, self.scene_first, self.scene_last)
+        } else {
+            Ok(score)
+        }
+    }
+
+    fn performance_output(&self, extension: &str) -> Result<PathBuf> {
+        let path = self.output(extension)?;
+        if self.scene_active {
+            Ok(path.with_extension(format!(
+                "bars-{}-{}.{extension}",
+                self.scene_first, self.scene_last
+            )))
+        } else {
+            Ok(path)
+        }
+    }
+
+    fn launch_scene_render(&mut self) -> Result<()> {
+        let score = self.performance_score()?;
+        let path = self.performance_output("wav")?;
+        self.queue_render(score, None, path);
+        Ok(())
+    }
+
     fn strudel_panel(&mut self, ctx: &egui::Context) {
         if !self.strudel_open {
             return;
@@ -441,11 +475,29 @@ impl Studio {
             ui.label("Take this score into live coding. Palettes change the Strudel synths and effects, not the notes or timing.");
             strudel_palette(ui, &mut self.strudel_palette);
             ui.small("Opening Strudel uses its website. Copy and export work offline. MotifAI never runs the generated code.");
+            ui.checkbox(&mut self.scene_active, "Use only a bar range");
+            if self.scene_active {
+                let bars = self.score.length_ticks.div_ceil(strudel_forge::scenes::TICKS_PER_BAR);
+                self.scene_first = self.scene_first.clamp(1, bars);
+                self.scene_last = self.scene_last.clamp(self.scene_first, bars);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("First bar");
+                    ui.add(egui::DragValue::new(&mut self.scene_first).range(1..=bars));
+                    ui.label("Last bar");
+                    ui.add(egui::DragValue::new(&mut self.scene_last).range(self.scene_first..=bars.max(self.scene_first)));
+                    if ui.add_enabled(self.result.is_none(), egui::Button::new("Render section WAV")).clicked() {
+                        if let Err(e) = self.launch_scene_render() {
+                            self.status = format!("{e:#}");
+                        }
+                    }
+                });
+                ui.small("Section export leaves the editor unchanged. Held notes are clipped and start a fresh attack at the excerpt edge.");
+            }
             ui.horizontal_wrapped(|ui| {
                 for (id, label) in [(0, "Open in Strudel"), (1, "Copy code"), (2, "Export .strudel"), (3, "Save round-trip .strudel")] {
                     if ui.button(label).clicked() {
                         let result = (|| -> Result<String> {
-                            let score = parse_score(self.draft.as_bytes())?;
+                            let score = self.performance_score()?;
                             let code = if id == 3 {
                                 export_snapshot(&score, self.strudel_palette)?
                             } else {
@@ -458,7 +510,7 @@ impl Studio {
                                     Ok("Strudel code copied. Your arrangement is unchanged.".into())
                                 }
                                 _ => {
-                                    let path = self.output("strudel")?;
+                                    let path = self.performance_output("strudel")?;
                                     write_new(&path, code.as_bytes())?;
                                     Ok(format!("Saved {}", path.display()))
                                 }
@@ -469,7 +521,7 @@ impl Studio {
                 }
             });
             ui.separator();
-            ui.small("Round-trip files embed the full editable score, including track names. Keep them local unless you intend to share that data.");
+            ui.small("Round-trip files embed the editable score or selected section, including track names. Keep them local unless you intend to share that data.");
             ui.label("Import local Strudel file");
             if ui.text_edit_singleline(&mut self.strudel_path).changed() {
                 self.strudel_pending = None;
@@ -609,10 +661,14 @@ impl Studio {
         self.apply()?;
         let path = self.output("wav")?;
         let name = solo.then(|| self.score.tracks[self.selected].name.clone());
-        let score = self.score.clone();
+        self.queue_render(self.score.clone(), name, path);
+        Ok(())
+    }
+
+    fn queue_render(&mut self, score: Score, name: Option<String>, path: PathBuf) {
         let (tx, rx) = mpsc::channel();
         self.result = Some(rx);
-        self.status = "Rendering a snapshot of the current score…".into();
+        self.status = "Rendering a score snapshot…".into();
         std::thread::spawn(move || {
             let task = || -> Result<(PathBuf, Observation)> {
                 let pcm = score.render(RATE, name.as_deref())?.pcm;
@@ -623,7 +679,6 @@ impl Studio {
             };
             let _ = tx.send(task().map_err(|e| format!("{e:#}")));
         });
-        Ok(())
     }
 
     fn poll_render(&mut self, ctx: &egui::Context) {
@@ -1291,6 +1346,22 @@ fn main() -> Result<()> {
         }
     }
     if let [command, output] = args.as_slice() {
+        if command == "--verify-scene" {
+            let mut studio = Studio::new(false)?;
+            let original = studio.score.clone();
+            studio.scene_active = true;
+            studio.scene_first = 2;
+            studio.scene_last = 2;
+            let excerpt = studio.performance_score()?;
+            ensure!(
+                excerpt.length_ticks == 3840 && studio.score == original,
+                "section projection did not preserve the source score"
+            );
+            let code = export_snapshot(&excerpt, studio.strudel_palette)?;
+            write_new(Path::new(output), code.as_bytes())?;
+            println!("MOTIF_SCENE_VERIFIED=1");
+            return Ok(());
+        }
         if command == "--verify-note-edit" {
             let mut studio = Studio::new(false)?;
             let original = studio.score.clone();
@@ -1357,7 +1428,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

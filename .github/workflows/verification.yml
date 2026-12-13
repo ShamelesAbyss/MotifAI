@@ -289,6 +289,13 @@ jobs:
               original_import = restored.read_bytes()
               assert subprocess.run(import_args, timeout=30, capture_output=True).returncode != 0
               assert restored.read_bytes() == original_import
+              scene_strudel = pathlib.Path(tmp) / "bar-2.strudel"
+              assert "MOTIF_SCENE_VERIFIED=1" in subprocess.check_output([app, "--verify-scene", scene_strudel], timeout=30, text=True)
+              scene_json = pathlib.Path(tmp) / "bar-2.json"
+              cli_json = pathlib.Path(tmp) / "bar-2-cli.json"
+              subprocess.check_call([audio, "import-strudel", scene_strudel, scene_json], timeout=30)
+              subprocess.check_call([audio, "extract-bars", "examples/scores/afterglow.json", "2", "2", cli_json], timeout=30)
+              assert json.loads(scene_json.read_bytes()) == json.loads(cli_json.read_bytes())
               if os.name == "nt":
                   assert pathlib.Path(prefix, "examples/scores/mosaic-amethyst-return.json").is_file()
 
@@ -333,81 +340,3 @@ jobs:
           name: euphonia-windows-x64-preview
           path: euphonia-preview/
           if-no-files-found: error
-  publish-euphonia:
-    name: Publish verified Euphonia v8.0.0
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'b5e1f98a7204373ea3d2a930c10c62f763ee1aa3'
-    needs: [locked-baseline, native-studio]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: motifai-euphonia-v8.0.0-publication
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: euphonia-windows-x64-preview
-          path: verified-release
-      - name: Verify exact stable payload and publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          if [ "$(python3 -c 'import tomllib;print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')" != 8.0.0 ]; then
-            echo "No publication authorized by this version-specific job."
-            exit 0
-          fi
-          if git show-ref --verify --quiet refs/tags/v8.0.0; then
-            echo "Release tag already exists; no replacement or mutation."
-            exit 0
-          fi
-          test -f docs/releases/v8.0.0.md
-          (
-            cd verified-release
-            sha256sum --check --strict SHA256SUMS.txt
-            python3 - <<'PY'
-          import hashlib, json, os, pathlib, zipfile
-          m = pathlib.Path("manifest.json").read_bytes()
-          x = json.loads(m)
-          assert (x["commit"], x["version"], x["status"]) == (os.environ["GITHUB_SHA"], "8.0.0", "stable release")
-          with zipfile.ZipFile("MotifAI-Euphonia-8.0.0-Windows-x64.zip") as z:
-              names = z.namelist()
-              assert len(names) == len(set(names)) and set(names) == set(x["files"]) | {"manifest.json"}
-              assert z.read("manifest.json") == m
-              for name, digest in x["files"].items():
-                  assert hashlib.sha256(z.read(name)).hexdigest() == digest, name
-          PY
-          )
-          gh release create v8.0.0 verified-release/MotifAI-Euphonia-8.0.0-Windows-x64.zip verified-release/SHA256SUMS.txt verified-release/manifest.json \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'v8.0.0 | Euphonia · Mosaic' \
-            --notes-file docs/releases/v8.0.0.md --draft
-          gh release download v8.0.0 --repo "$GITHUB_REPOSITORY" --pattern '*' --dir uploaded-release
-          for path in verified-release/*; do
-            cmp "$path" "uploaded-release/${path##*/}"
-          done
-          gh release edit v8.0.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v8.0.0" --jq .object.sha)" = "$GITHUB_SHA"
-      - name: Remove only the integrated campaign branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! gh release view v8.0.0 --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false)' | grep -q false; then
-            exit 0
-          fi
-          git merge-base --is-ancestor 841845686d5f9f86cac54ecde14ce3beb139a60e "$GITHUB_SHA"
-          branch=refs/heads/work/euphonia
-          head="$(git ls-remote origin "$branch" | cut -f1)"
-          if [ "$head" = 841845686d5f9f86cac54ecde14ce3beb139a60e ]; then
-            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push \
-              --force-with-lease="$branch:$head" origin ":$branch"
-          elif [ -n "$head" ]; then
-            echo "::warning::Branch changed; retained to avoid losing work."
-          fi
