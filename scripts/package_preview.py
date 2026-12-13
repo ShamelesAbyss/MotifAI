@@ -48,6 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
             ["git", "show", f"HEAD:{tracked_text}"], cwd=root))
     shutil.copy2(root / "examples/scores/afterglow.json", staging / "afterglow.json")
     shutil.copytree(root / "examples/scores", staging / "examples/scores")
+    shutil.copytree(root / "examples/strudel", staging / "examples/strudel")
     (staging / "START-HERE.txt").write_text(
         "Run motif-studio.exe for the native workbench. Afterglow is loaded automatically.\n"
         "Choose Open Amethyst demo for an eight-bar Mosaic arrangement. Click a note and use the note editor below the roll.\n"

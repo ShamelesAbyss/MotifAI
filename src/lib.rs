@@ -8,3 +8,4 @@ pub mod project;
 pub mod score;
 pub mod spectral;
 pub mod strudel_bridge;
+pub mod strudel_return;

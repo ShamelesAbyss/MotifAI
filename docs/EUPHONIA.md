@@ -197,9 +197,41 @@ flowchart LR
     Terminal[Original Rust terminal workflows] --> Browser
 ```
 
-Only the browser executes the Strudel interchange script. The native editor works from bounded data and does not interpret arbitrary Strudel input. A reverse path could cover deterministic static note literals with a conservative allowlist and exact-time fixtures; arbitrary JavaScript, LFOs, samples, random functions and nonlinear pattern transformations have no reliable general inverse to a finite Motif Score, so this preview does not offer silent or approximate import.
+Only the browser executes the Strudel interchange script. The native editor works from bounded data and does not interpret arbitrary Strudel input. The bounded return path below imports only explicit native snapshots or static note text; there is no general inverse for Strudel programs.
 
 
 ### Windows visual qualification
 
 The first Alpha.2 Windows capture exposed a startup theme mismatch on a light-system runner: pale text and bright panels around the dark roll. The studio now explicitly selects its configured dark style instead of styling whichever desktop theme happens to be active during startup. The real framebuffer capture also rejects a washed-out background, so the native window and portable package cannot pass the screenshot gate with that regression. This change affects UI colors, not notes, project data or audio output.
+
+## Mosaic · Reprise: bring the notes back into the studio
+
+**Strudel… → Save round-trip .strudel** exports a local, editable score snapshot
+alongside valid playable Strudel text. Reopen it with **Validate import**, review
+its tempo and track/note counts, then explicitly replace the in-memory editor.
+The snapshot retains track names, instruments, gain, pan, velocity, overlaps,
+silence and exact note timing. The importer regenerates the expected Strudel
+code from the checked score and refuses any mismatch; it cannot silently
+ignore edits made to the Strudel text. This is a consistency check, not a
+signature. Snapshot comments contain the full score, not encrypted data.
+**Copy code**, **Open in Strudel**, and the ordinary export keep their previous
+behavior and do not include this private score metadata.
+
+The offline static importer also accepts simple hand-edited patterns such as
+[Returning Light](../examples/strudel/returning-light.strudel). Declare a cycle
+with `setcpm(BPM * 960 / LENGTH_IN_TICKS)`, then write
+`note("60@2 ~ 67")` or a `stack(...)` of up to 16 note voices. Supported tokens
+are MIDI pitches 0–127, a rest `~`, and positive integer weights `@n`. Segments
+divide that voice's cycle by relative weight. Each boundary must land on an
+exact native tick; the importer refuses to round. Static import uses centered
+sine tracks (gain 50, velocity 100), so it preserves rhythm and pitch, not
+Strudel's timbre. Sample playback, effects, arbitrary JavaScript, nested
+mini-notation, and generative transforms are not imported. No script or network
+request runs during validation or import. Original files are never changed.
+
+```sh
+motif-audio export-strudel-snapshot examples/scores/afterglow.json nocturne afterglow-reprise.strudel
+motif-audio import-strudel afterglow-reprise.strudel restored.json
+motif-audio import-strudel examples/strudel/returning-light.strudel returning-light.json
+motif-audio render-score returning-light.json returning-light.wav
+```

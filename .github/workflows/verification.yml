@@ -192,6 +192,7 @@ jobs:
           npm ci --prefix scripts/strudel-check --ignore-scripts --no-audit --no-fund
           if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=.exe; else suffix=; fi
           node scripts/strudel-check/check.mjs "target/release/motif-audio$suffix" euphonia-listening/violet-hour.json
+          node scripts/strudel-check/reprise.mjs "target/release/motif-audio$suffix" euphonia-listening
           "target/release/motif-audio$suffix" export-strudel examples/scores/quiet-orbit.json nocturne euphonia-listening/quiet-orbit.strudel
       - name: Render Strudel audio in headless Chrome
         if: runner.os == 'Linux'
@@ -279,6 +280,15 @@ jobs:
               subprocess.check_call([audio, "export-strudel", changed, "nocturne", out], timeout=30)
               code = out.read_text("utf-8")
               assert code.startswith("// MotifAI") and "Nocturne palette" in code
+              reprise = pathlib.Path(tmp) / "edited-reprise.strudel"
+              subprocess.check_call([audio, "export-strudel-snapshot", changed, "nocturne", reprise], timeout=30)
+              restored = pathlib.Path(tmp) / "restored-edits.json"
+              import_args = [app, "--verify-strudel-import", reprise, restored]
+              assert "MOTIF_STRUDEL_IMPORT_VERIFIED=1" in subprocess.check_output(import_args, timeout=30, text=True)
+              assert json.loads(restored.read_bytes()) == score
+              original_import = restored.read_bytes()
+              assert subprocess.run(import_args, timeout=30, capture_output=True).returncode != 0
+              assert restored.read_bytes() == original_import
               if os.name == "nt":
                   assert pathlib.Path(prefix, "examples/scores/mosaic-amethyst-return.json").is_file()
 

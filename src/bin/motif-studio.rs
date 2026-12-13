@@ -21,6 +21,7 @@ use strudel_forge::{
     score::{Note, Score},
     spectral::{observe, Observation},
     strudel_bridge::{export as export_strudel, Palette as StrudelPalette},
+    strudel_return::{export_snapshot, import as import_strudel, Origin, MAX_IMPORT_BYTES},
 };
 
 const AFTERGLOW: &str = include_str!("../../examples/scores/afterglow.json");
@@ -206,6 +207,8 @@ struct Studio {
     project_open: bool,
     strudel_open: bool,
     strudel_palette: StrudelPalette,
+    strudel_path: String,
+    strudel_pending: Option<(Score, Origin)>,
     project_path: String,
     project_title: String,
     draft: String,
@@ -234,6 +237,8 @@ impl Studio {
             project_open: false,
             strudel_open: false,
             strudel_palette: StrudelPalette::default(),
+            strudel_path: String::new(),
+            strudel_pending: None,
             project_path: String::new(),
             project_title: "Afterglow".into(),
             draft: AFTERGLOW.into(),
@@ -398,6 +403,35 @@ impl Studio {
         }
     }
 
+    fn stage_strudel(&mut self, path: &Path) -> Result<()> {
+        self.strudel_pending = None;
+        let bytes = read_bounded(path, MAX_IMPORT_BYTES as u64)?;
+        self.strudel_pending = Some(import_strudel(&bytes)?);
+        Ok(())
+    }
+
+    fn adopt_strudel(&mut self) -> Result<()> {
+        let (score, _) = self
+            .strudel_pending
+            .as_ref()
+            .context("no validated import")?;
+        let draft = serde_json::to_string_pretty(score)?;
+        let (score, _) = self.strudel_pending.take().context("no validated import")?;
+        #[cfg(target_os = "windows")]
+        if self.last_wav.is_some() {
+            playback::stop();
+        }
+        self.last_wav = None;
+        self.last_audio = None;
+        self.study = None;
+        self.note_focus = None;
+        self.note_undo = None;
+        self.selected = 0;
+        self.draft = draft;
+        self.score = score;
+        Ok(())
+    }
+
     fn strudel_panel(&mut self, ctx: &egui::Context) {
         if !self.strudel_open {
             return;
@@ -408,11 +442,15 @@ impl Studio {
             strudel_palette(ui, &mut self.strudel_palette);
             ui.small("Opening Strudel uses its website. Copy and export work offline. MotifAI never runs the generated code.");
             ui.horizontal_wrapped(|ui| {
-                for (id, label) in [(0, "Open in Strudel"), (1, "Copy code"), (2, "Export .strudel")] {
+                for (id, label) in [(0, "Open in Strudel"), (1, "Copy code"), (2, "Export .strudel"), (3, "Save round-trip .strudel")] {
                     if ui.button(label).clicked() {
                         let result = (|| -> Result<String> {
                             let score = parse_score(self.draft.as_bytes())?;
-                            let code = export_strudel(&score, self.strudel_palette)?;
+                            let code = if id == 3 {
+                                export_snapshot(&score, self.strudel_palette)?
+                            } else {
+                                export_strudel(&score, self.strudel_palette)?
+                            };
                             match id {
                                 0 => open_strudel(ctx, code),
                                 1 => {
@@ -430,6 +468,32 @@ impl Studio {
                     }
                 }
             });
+            ui.separator();
+            ui.small("Round-trip files embed the full editable score, including track names. Keep them local unless you intend to share that data.");
+            ui.label("Import local Strudel file");
+            if ui.text_edit_singleline(&mut self.strudel_path).changed() {
+                self.strudel_pending = None;
+            }
+            if ui.button("Validate import").clicked() {
+                let path = PathBuf::from(self.strudel_path.trim());
+                self.status = self.stage_strudel(&path).map_or_else(
+                    |error| format!("Could not import: {error:#}"),
+                    |_| "Import validated. Your editor is unchanged.".into(),
+                );
+            }
+            if let Some((score, origin)) = &self.strudel_pending {
+                ui.label(format!("{} · {} BPM · {} tracks · {} notes",
+                    origin.label(), score.bpm, score.tracks.len(),
+                    score.tracks.iter().map(|track| track.notes.len()).sum::<usize>()));
+                ui.small("Save your current score first if you want to keep unsaved edits.");
+                if ui.add_enabled(self.result.is_none() && self.pending_study.is_none(),
+                    egui::Button::new("Replace editor with validated import")).clicked() {
+                    self.status = self.adopt_strudel().map_or_else(
+                        |error| format!("Could not load import: {error:#}"),
+                        |_| "Imported into the editor. No source file was changed.".into(),
+                    );
+                }
+            }
             ui.label(&self.status);
         });
         self.strudel_open = open;
@@ -1203,6 +1267,29 @@ mod playback {
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if let [command, input, output] = args.as_slice() {
+        if command == "--verify-strudel-import" {
+            let mut studio = Studio::new(false)?;
+            let editor_before = studio.score.clone();
+            studio.stage_strudel(Path::new(input))?;
+            ensure!(
+                studio.score == editor_before,
+                "validation changed the editor"
+            );
+            studio.adopt_strudel()?;
+            ensure!(
+                studio.strudel_pending.is_none(),
+                "validated input was not consumed"
+            );
+            ensure!(
+                parse_score(studio.draft.as_bytes())? == studio.score,
+                "editor text is stale"
+            );
+            write_new(Path::new(output), studio.draft.as_bytes())?;
+            println!("MOTIF_STRUDEL_IMPORT_VERIFIED=1");
+            return Ok(());
+        }
+    }
     if let [command, output] = args.as_slice() {
         if command == "--verify-note-edit" {
             let mut studio = Studio::new(false)?;
@@ -1270,7 +1357,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

@@ -14,6 +14,8 @@ motif-audio vary-score SCORE.json TRACK SEED OUTPUT.json\n\
 motif-audio compare-score SCORE.json TRACK SEED\n\
 motif-audio compose-local MODEL BRIEF.txt OUTPUT.json\n\
 motif-audio export-strudel SCORE.json PALETTE OUTPUT.strudel\n\
+motif-audio export-strudel-snapshot SCORE.json PALETTE OUTPUT.strudel\n\
+motif-audio import-strudel INPUT.strudel OUTPUT.json\n\
 motif-audio arrange-mosaic PLAN.json OUTPUT.json\n\
 motif-audio compose-mosaic MODEL BRIEF.txt OUTPUT.json";
 
@@ -70,6 +72,21 @@ fn run() -> Result<()> {
             let code = export(&score, palette)?;
             write_new(Path::new(output), code.as_bytes())?;
             serde_json::json!({"palette": palette.label(), "bytes": code.len()})
+        }
+        [command, source, palette, output] if command == "export-strudel-snapshot" => {
+            use strudel_forge::{strudel_bridge::Palette, strudel_return::export_snapshot};
+            let palette = Palette::parse(palette.to_str().context("invalid palette name")?)?;
+            let score = read_score(Path::new(source))?;
+            let code = export_snapshot(&score, palette)?;
+            write_new(Path::new(output), code.as_bytes())?;
+            serde_json::json!({"palette": palette.label(), "bytes": code.len()})
+        }
+        [command, source, output] if command == "import-strudel" => {
+            use strudel_forge::strudel_return::{import, MAX_IMPORT_BYTES};
+            let input = read_bounded(Path::new(source), MAX_IMPORT_BYTES as u64)?;
+            let (score, origin) = import(&input)?;
+            write_new(Path::new(output), &serde_json::to_vec_pretty(&score)?)?;
+            serde_json::json!({"origin": origin.label(), "bpm": score.bpm, "tracks": score.tracks.len()})
         }
         [command, plan, output] if command == "arrange-mosaic" => {
             let plan = String::from_utf8(read_bounded(Path::new(plan), 8192)?)
