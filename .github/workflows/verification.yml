@@ -344,8 +344,12 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xauth libxkbcommon-x11-0 mesa-vulkan-drivers
+          # The smoke test needs Ubuntu packages only. Do not refresh unrelated
+          # vendor feeds preinstalled on the hosted image.
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          apt_sources=(-o Dir::Etc::SourceList=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::SourceParts=-)
+          sudo apt-get "${apt_sources[@]}" -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update -qq
+          sudo apt-get "${apt_sources[@]}" install -y -qq xvfb xauth libxkbcommon-x11-0 mesa-vulkan-drivers
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           WGPU_BACKEND=vulkan timeout 60s xvfb-run -a -s '-screen 0 1280x900x24' ./target/release/motif-studio --capture-window spectral-desk.png | tee native-window.log
           grep -F 'MOTIF_WINDOW_SMOKE_FRAMES=8' native-window.log
