@@ -7,6 +7,7 @@ pub mod notes;
 pub mod project;
 pub mod relay;
 pub mod scenes;
+pub mod sketch;
 #[path = "bin/motif_audio/score.rs"]
 pub mod score;
 pub mod spectral;

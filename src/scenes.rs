@@ -6,7 +6,8 @@ pub const TICKS_PER_BAR: u32 = 3840;
 
 /// A velocity contour baked into a copy, not a waveform fade. All curves
 /// stay at or below the original velocities to preserve mix headroom.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Dynamics {
     #[default]
     Original,

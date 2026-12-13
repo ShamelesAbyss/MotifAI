@@ -8,7 +8,8 @@ use anyhow::{Context, Result};
 
 const BEAT: u32 = 960;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Phrase {
     pub first: u32,
     pub last: u32,
@@ -27,7 +28,8 @@ impl Phrase {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Transition {
     Tight,
     Breath,

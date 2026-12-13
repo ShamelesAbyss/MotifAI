@@ -20,6 +20,8 @@ motif-audio extract-bars SCORE.json FIRST LAST OUTPUT.json\n\
 motif-audio shape-bars SCORE.json FIRST LAST CURVE OUTPUT.json\n\
 motif-audio audition-bars SCORE.json FIRST LAST CURVE OUTPUT.wav\n\
 motif-audio relay-bars SCORE.json A_FIRST-A_LAST:CURVE B_FIRST-B_LAST:CURVE tight|breath OUTPUT.json\n\
+motif-audio save-relay-sketch SCORE.json FIRST-LAST:CURVE FIRST-LAST:CURVE tight|breath OUTPUT.relay.json\n\
+motif-audio resolve-relay-sketch INPUT.relay.json OUTPUT.json\n\
 motif-audio arrange-mosaic PLAN.json OUTPUT.json\n\
 motif-audio compose-mosaic MODEL BRIEF.txt OUTPUT.json";
 
@@ -141,6 +143,27 @@ fn run() -> Result<()> {
             let source = read_score(Path::new(source))?;
             let transition = Transition::parse(transition.to_str().context("invalid transition")?)?;
             let relay = join(&source, phrase(first)?, phrase(second)?, transition)?;
+            write_new(Path::new(output), &serde_json::to_vec_pretty(&relay.score)?)?;
+            serde_json::json!({"second_start_tick": relay.second_start_tick, "transition_ticks": relay.transition_ticks, "bpm":relay.score.bpm})
+        }
+        [command, source, first, second, transition, output] if command == "save-relay-sketch" => {
+            use strudel_forge::{
+                project::Project,
+                relay::{Phrase, Transition},
+                sketch::Sketch,
+            };
+            let path = Path::new(output);
+            let phrase = |v: &std::ffi::OsStr| {
+                Phrase::parse(v.to_str().context("invalid phrase specification")?)
+            };
+            let transition = Transition::parse(transition.to_str().context("invalid transition")?)?;
+            let source = read_score(Path::new(source))?;
+            let project = Project::new("Relay sketch".into(), 0, 7301, source)?;
+            Sketch::new(project, phrase(first)?, phrase(second)?, transition)?.save_new(path)?;
+            serde_json::json!({"format":"mosaic-relay-1"})
+        }
+        [command, source, output] if command == "resolve-relay-sketch" => {
+            let relay = strudel_forge::sketch::Sketch::open(Path::new(source))?.resolve()?;
             write_new(Path::new(output), &serde_json::to_vec_pretty(&relay.score)?)?;
             serde_json::json!({"second_start_tick": relay.second_start_tick, "transition_ticks": relay.transition_ticks, "bpm":relay.score.bpm})
         }

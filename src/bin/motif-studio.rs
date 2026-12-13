@@ -218,6 +218,7 @@ struct Studio {
     relay_last: u32,
     relay_dynamics: strudel_forge::scenes::Dynamics,
     relay_breath: bool,
+    relay_sketch_path: String,
     project_path: String,
     project_title: String,
     draft: String,
@@ -257,6 +258,7 @@ impl Studio {
             relay_last: 2,
             relay_dynamics: Default::default(),
             relay_breath: false,
+            relay_sketch_path: String::new(),
             project_path: String::new(),
             project_title: "Afterglow".into(),
             draft: AFTERGLOW.into(),
@@ -450,26 +452,85 @@ impl Studio {
         Ok(())
     }
 
-    fn performance_score(&self) -> Result<Score> {
-        let score = parse_score(self.draft.as_bytes())?;
-        if self.scene_active && self.relay_active {
-            use strudel_forge::relay::{join, Phrase, Transition};
-            let first = Phrase {
-                first: self.scene_first,
-                last: self.scene_last,
-                dynamics: self.scene_dynamics,
-            };
-            let second = Phrase {
-                first: self.relay_first,
-                last: self.relay_last,
-                dynamics: self.relay_dynamics,
-            };
-            let transition = if self.relay_breath {
+    fn relay_settings(
+        &self,
+    ) -> (
+        strudel_forge::relay::Phrase,
+        strudel_forge::relay::Phrase,
+        strudel_forge::relay::Transition,
+    ) {
+        use strudel_forge::relay::{Phrase, Transition};
+        let first = Phrase {
+            first: self.scene_first,
+            last: self.scene_last,
+            dynamics: self.scene_dynamics,
+        };
+        let second = Phrase {
+            first: self.relay_first,
+            last: self.relay_last,
+            dynamics: self.relay_dynamics,
+        };
+        (
+            first,
+            second,
+            if self.relay_breath {
                 Transition::Breath
             } else {
                 Transition::Tight
-            };
-            Ok(join(&score, first, second, transition)?.score)
+            },
+        )
+    }
+
+    fn save_relay_sketch(&self, path: &Path) -> Result<()> {
+        let score = parse_score(self.draft.as_bytes())?;
+        let selected = self.selected.min(score.tracks.len() - 1);
+        let project = Project::new(self.project_title.trim().into(), selected, self.seed, score)?;
+        let (first, second, transition) = self.relay_settings();
+        strudel_forge::sketch::Sketch::new(project, first, second, transition)?.save_new(path)
+    }
+
+    fn open_relay_sketch(&mut self, path: &Path) -> Result<()> {
+        ensure!(
+            self.result.is_none()
+                && self.pending_study.is_none()
+                && self.composer.pending.is_none(),
+            "wait until the current render, comparison or composition finishes"
+        );
+        let (project, first, second, transition) =
+            strudel_forge::sketch::Sketch::open(path)?.into_parts();
+        let draft = serde_json::to_string_pretty(&project.score)?;
+        #[cfg(target_os = "windows")]
+        if self.last_wav.is_some() {
+            playback::stop();
+        }
+        self.last_wav = None;
+        self.last_audio = None;
+        self.study = None;
+        self.note_focus = None;
+        self.note_undo = None;
+        self.strudel_pending = None;
+        self.project_title = project.title;
+        self.score = project.score;
+        self.draft = draft;
+        self.selected = project.selected_track;
+        self.seed = project.groove_seed;
+        self.scene_active = true;
+        self.relay_active = true;
+        self.scene_first = first.first;
+        self.scene_last = first.last;
+        self.scene_dynamics = first.dynamics;
+        self.relay_first = second.first;
+        self.relay_last = second.last;
+        self.relay_dynamics = second.dynamics;
+        self.relay_breath = transition == strudel_forge::relay::Transition::Breath;
+        Ok(())
+    }
+
+    fn performance_score(&self) -> Result<Score> {
+        let score = parse_score(self.draft.as_bytes())?;
+        if self.scene_active && self.relay_active {
+            let (first, second, transition) = self.relay_settings();
+            Ok(strudel_forge::relay::join(&score, first, second, transition)?.score)
         } else if self.scene_active {
             strudel_forge::scenes::perform(
                 &score,
@@ -625,6 +686,21 @@ impl Studio {
             });
             ui.separator();
             ui.small("Round-trip files embed the editable score or selected section, including track names. Keep them local unless you intend to share that data.");
+            ui.collapsing("Editable Relay sketch", |ui| {
+                ui.small("A sketch keeps the original score, both ranges, and their dynamics. Opening it replaces the editor, not any file.");
+                ui.label("Local .relay.json path");
+                ui.text_edit_singleline(&mut self.relay_sketch_path);
+                let path = PathBuf::from(self.relay_sketch_path.trim());
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(self.scene_active && self.relay_active, egui::Button::new("Save new Relay sketch")).clicked() {
+                        self.status = self.save_relay_sketch(&path).map_or_else(|e| format!("{e:#}"), |_| "Saved a new editable sketch.".into());
+                    }
+                    if ui.add_enabled(self.result.is_none() && self.pending_study.is_none() && self.composer.pending.is_none(), egui::Button::new("Open Relay sketch in editor")).clicked() {
+                        self.status = self.open_relay_sketch(&path).map_or_else(|e| format!("{e:#}"), |_| "Original score and Relay settings restored.".into());
+                    }
+                });
+            });
+            ui.separator();
             ui.label("Import local Strudel file");
             if ui.text_edit_singleline(&mut self.strudel_path).changed() {
                 self.strudel_pending = None;
@@ -1468,6 +1544,35 @@ fn main() -> Result<()> {
             println!("MOTIF_SCENE_VERIFIED=1");
             return Ok(());
         }
+        if command == "--verify-relay-sketch" {
+            let mut studio = Studio::new(false)?;
+            studio.scene_active = true;
+            studio.relay_active = true;
+            studio.scene_first = 2;
+            studio.scene_last = 2;
+            studio.scene_dynamics = strudel_forge::scenes::Dynamics::Build;
+            studio.relay_first = 1;
+            studio.relay_last = 1;
+            studio.relay_dynamics = strudel_forge::scenes::Dynamics::Swell;
+            studio.relay_breath = true;
+            studio.selected = 2;
+            studio.seed = 7311;
+            let source = studio.score.clone();
+            let expected = studio.performance_score()?;
+            let path = Path::new(output);
+            studio.save_relay_sketch(path)?;
+            let mut reopened = Studio::new(false)?;
+            reopened.open_relay_sketch(path)?;
+            ensure!(
+                reopened.score == source
+                    && reopened.performance_score()? == expected
+                    && reopened.selected == 2
+                    && reopened.seed == 7311,
+                "sketch did not restore the exact edit state"
+            );
+            println!("MOTIF_RELAY_SKETCH_VERIFIED=1");
+            return Ok(());
+        }
         if command == "--verify-relay" {
             let mut studio = Studio::new(false)?;
             let original = studio.score.clone();
@@ -1579,7 +1684,7 @@ fn main() -> Result<()> {
     let smoke = capture.is_some() || matches!(args.as_slice(), [arg] if arg == "--smoke-window");
     ensure!(
         args.is_empty() || smoke,
-        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-audition OUTPUT.wav | --verify-relay OUTPUT.strudel | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
+        "usage: motif-studio [--smoke-window | --verify-offline OUTPUT.wav | --verify-project-snapshot OUTPUT.json | --verify-note-edit OUTPUT.json | --verify-scene OUTPUT.strudel | --verify-scene-build OUTPUT.strudel | --verify-audition OUTPUT.wav | --verify-relay OUTPUT.strudel | --verify-relay-sketch OUTPUT.relay.json | --verify-strudel-import INPUT.strudel OUTPUT.json | --capture-window OUTPUT.png]"
     );
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

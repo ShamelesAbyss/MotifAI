@@ -267,3 +267,10 @@ motif-audio audition-bars examples/scores/mosaic-amethyst-return.json 5 6 swell 
 motif-audio relay-bars examples/scores/mosaic-amethyst-return.json 5-6:build 1-2:swell breath amethyst-relay.json
 motif-audio render-score amethyst-relay.json amethyst-relay.wav
 ```
+
+**Relay sketches:** Use **Editable Relay sketch** in the Strudel panel to save a new local `.relay.json`. It embeds the original score, mixer and editor context plus the two range selections, curves and join. Reopen it with **Open Relay sketch in editor** to keep editing those choices instead of working from a flattened result. Opening deliberately replaces the editor after validation, but does not alter any saved file. Sketches contain your editable original score, so share them only when intended.
+
+```sh
+motif-audio save-relay-sketch examples/scores/mosaic-amethyst-return.json 5-6:build 1-2:swell breath amethyst.relay.json
+motif-audio resolve-relay-sketch amethyst.relay.json amethyst-arranged.json
+```

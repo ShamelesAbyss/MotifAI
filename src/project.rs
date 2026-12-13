@@ -48,7 +48,7 @@ impl Project {
         Ok(project)
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         ensure!(
             self.format == FORMAT && self.version == 1,
             "unsupported Euphonia project format or version"
@@ -85,47 +85,50 @@ impl Project {
             bytes.len() as u64 <= MAX_BYTES,
             "project exceeds the size limit"
         );
-        let parent = target
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        let mut attempts = 0;
-        let stage = loop {
-            let name = format!(
-                ".euphonia-stage-{}-{}",
-                std::process::id(),
-                NONCE.fetch_add(1, Ordering::Relaxed)
-            );
-            let dir = parent.join(name);
-            match fs::create_dir(&dir) {
-                Ok(()) => break dir,
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && attempts < 31 => {
-                    attempts += 1
-                }
-                Err(e) => {
-                    return Err(e).context("prepare a project snapshot beside the destination")
-                }
+        save_snapshot_bytes(target, &bytes)
+    }
+}
+
+pub(crate) fn save_snapshot_bytes(target: &Path, bytes: &[u8]) -> Result<()> {
+    ensure!(target.file_name().is_some(), "enter a snapshot filename");
+    let parent = target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut attempts = 0;
+    let stage = loop {
+        let name = format!(
+            ".euphonia-stage-{}-{}",
+            std::process::id(),
+            NONCE.fetch_add(1, Ordering::Relaxed)
+        );
+        let dir = parent.join(name);
+        match fs::create_dir(&dir) {
+            Ok(()) => break dir,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && attempts < 31 => {
+                attempts += 1
             }
-        };
-        let data = stage.join("snapshot.json");
-        let result = (|| -> Result<()> {
-            let mut tmp = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&data)?;
-            tmp.write_all(&bytes)?;
-            tmp.sync_all()?;
-            drop(tmp);
-            fs::hard_link(&data, target).with_context(|| {
+            Err(e) => return Err(e).context("prepare a project snapshot beside the destination"),
+        }
+    };
+    let data = stage.join("snapshot.json");
+    let result = (|| -> Result<()> {
+        let mut tmp = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&data)?;
+        tmp.write_all(bytes)?;
+        tmp.sync_all()?;
+        drop(tmp);
+        fs::hard_link(&data, target).with_context(|| {
                 format!("publish {} without overwriting; choose a new filename on a filesystem supporting hard links", target.display())
             })?;
-            Ok(())
-        })();
-        // An interruption may leave only a hidden staging copy. No recursive removal.
-        let _ = fs::remove_file(&data);
-        let _ = fs::remove_dir(&stage);
-        result
-    }
+        Ok(())
+    })();
+    // An interruption may leave only a hidden staging copy. No recursive removal.
+    let _ = fs::remove_file(&data);
+    let _ = fs::remove_dir(&stage);
+    result
 }
 
 #[cfg(test)]

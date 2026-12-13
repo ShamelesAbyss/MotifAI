@@ -329,6 +329,13 @@ jobs:
               grid = json.loads(subprocess.check_output([audio, "relay-bars", "examples/scores/afterglow.json", "2-2:build", "1-1:swell", "breath", cli_relay], timeout=30))
               assert grid["second_start_tick"] == 4800 and grid["transition_ticks"] == 960
               assert studio_relay.read_bytes() == cli_relay.read_bytes()
+              sketch = pathlib.Path(tmp) / "studio.relay.json"
+              restored = pathlib.Path(tmp) / "from-sketch.json"
+              assert "MOTIF_RELAY_SKETCH_VERIFIED=1" in subprocess.check_output([app, "--verify-relay-sketch", sketch], timeout=30, text=True)
+              data = json.loads(sketch.read_bytes())
+              assert data["project"]["score"] == base and data["project"]["selected_track"] == 2
+              subprocess.check_call([audio, "resolve-relay-sketch", sketch, restored], timeout=30)
+              assert restored.read_bytes() == cli_relay.read_bytes()
               if os.name == "nt":
                   assert pathlib.Path(prefix, "examples/scores/mosaic-amethyst-return.json").is_file()
 
