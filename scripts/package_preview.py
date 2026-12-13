@@ -1,4 +1,4 @@
-"""Create and integrity-check the privately reviewed Windows preview payload."""
+"""Create and integrity-check the Windows distribution payload."""
 import hashlib
 import json
 from pathlib import Path
@@ -14,8 +14,9 @@ root = Path(__file__).resolve().parents[1]
 release = Path(sys.argv[1]).resolve()
 commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
 version = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
-if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+", version):
-    raise SystemExit("the preview packager requires an explicit alpha version")
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-alpha\.[0-9]+)?", version):
+    raise SystemExit("expected an explicit stable or alpha package version")
+status = "engineering preview" if "-alpha." in version else "stable release"
 
 def digest(path):
     with path.open("rb") as f:
@@ -55,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "Choose an unused output base path, then Render mix WAV. Preview audio or open the WAV in your system player.\n"
         "Strudel… opens or copies the current arrangement for live coding. Local Composer is optional and uses an installed local Ollama model.\n"
         "The original Ollama/Strudel terminal entry point is strudel-forge.exe. Run it from this folder.\n"
-        "This is an unsigned engineering preview, not an official MotifAI release.\n", encoding="utf-8")
+        f"This Windows build is unsigned ({status}). Verify its SHA-256 before use.\n", encoding="utf-8")
 
     notices = staging / "THIRD-PARTY"
     notices.mkdir()
@@ -91,7 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (notices / "inventory.json").write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
     payload = {
         "version": version, "commit": commit, "target": "x86_64-pc-windows-msvc",
-        "status": "engineering preview",
+        "status": status,
         "files": {p.relative_to(staging).as_posix(): digest(p)
                   for p in sorted(staging.rglob("*")) if p.is_file()},
     }
