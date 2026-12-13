@@ -40,6 +40,11 @@ try {
         execFileSync(app, ['answer-melody', resolve('examples/scores/night-dialogue.json'), 'Call', '9', 'minor', style, output], {timeout: 10000});
         fixtures.push([`night-dialogue-${style}`, output]);
     }
+    const guided = join(tmp, 'night-dialogue-guided.json');
+    const explained = JSON.parse(execFileSync(app, ['answer-harmony', resolve('examples/scores/night-dialogue.json'), 'Call', 'Night bed', '9', 'minor', 'mirror', guided], {timeout: 10000}));
+    assert.equal(explained.guided_notes, 12);
+    assert.equal(explained.unsupported_notes, 0);
+    fixtures.push(['night-dialogue-guided', guided]);
     for (const [name, source] of fixtures) {
         const score = JSON.parse(readFileSync(source));
         const row = (begin, end, note, gain, pan) => [

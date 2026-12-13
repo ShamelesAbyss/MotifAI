@@ -23,6 +23,7 @@ motif-audio relay-bars SCORE.json A_FIRST-A_LAST:CURVE B_FIRST-B_LAST:CURVE tigh
 motif-audio save-relay-sketch SCORE.json FIRST-LAST:CURVE FIRST-LAST:CURVE tight|breath OUTPUT.relay.json\n\
 motif-audio resolve-relay-sketch INPUT.relay.json OUTPUT.json\n\
 motif-audio answer-melody SCORE.json TRACK TONIC_PITCH_CLASS major|minor [mirror|echo|resolve] OUTPUT.json\n\
+motif-audio answer-harmony SCORE.json MELODY GUIDE TONIC major|minor STYLE OUTPUT.json\n\
 motif-audio arrange-mosaic PLAN.json OUTPUT.json\n\
 motif-audio compose-mosaic MODEL BRIEF.txt OUTPUT.json";
 
@@ -191,6 +192,29 @@ fn run() -> Result<()> {
                 &serde_json::to_vec_pretty(&answer.score)?,
             )?;
             serde_json::json!({"phrases":answer.phrases,"notes":answer.notes,"bpm":answer.score.bpm})
+        }
+        [command, source, melody, guide, tonic, mode, style, output]
+            if command == "answer-harmony" =>
+        {
+            use strudel_forge::antiphon::{derive_with_guide, Mode, Style};
+            let name = |v: &std::ffi::OsStr| -> Result<String> {
+                Ok(v.to_str().context("expected UTF-8 argument")?.to_owned())
+            };
+            let source = read_score(Path::new(source))?;
+            let result = derive_with_guide(
+                &source,
+                &name(melody)?,
+                &name(guide)?,
+                name(tonic)?.parse()?,
+                Mode::parse(&name(mode)?)?,
+                Style::parse(&name(style)?)?,
+            )?;
+            write_new(
+                Path::new(output),
+                &serde_json::to_vec_pretty(&result.answer.score)?,
+            )?;
+            serde_json::json!({"phrases":result.answer.phrases,"notes":result.answer.notes,
+                "guided_notes":result.guided_notes,"unsupported_notes":result.unsupported_notes})
         }
         [command, plan, output] if command == "arrange-mosaic" => {
             let plan = String::from_utf8(read_bounded(Path::new(plan), 8192)?)

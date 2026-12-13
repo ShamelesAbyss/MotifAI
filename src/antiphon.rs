@@ -206,6 +206,75 @@ pub fn derive_with_style(
     })
 }
 
+pub struct GuidedAnswer {
+    pub answer: Answer,
+    pub guided_notes: usize,
+    pub unsupported_notes: usize,
+}
+
+/// Map the candidate notes to the nearest in-key pitch class explicitly
+/// sounding in a chosen guide track at onset. Does not infer chords.
+pub fn derive_with_guide(
+    source: &Score,
+    melody: &str,
+    guide: &str,
+    tonic: u8,
+    mode: Mode,
+    style: Style,
+) -> Result<GuidedAnswer> {
+    ensure!(
+        melody != guide,
+        "choose a guide track different from the melody"
+    );
+    let mut answer = derive_with_style(source, melody, tonic, mode, style)?;
+    let support = source
+        .tracks
+        .iter()
+        .find(|t| t.name == guide)
+        .context("guide track not found")?;
+    ensure!(
+        support.gain > 0 && !support.notes.is_empty(),
+        "guide track is silent"
+    );
+    let pattern = match mode {
+        Mode::Major => MAJOR,
+        Mode::Minor => MINOR,
+    };
+    let mut guided_notes = 0;
+    let mut unsupported_notes = 0;
+    let generated = answer.score.tracks.last_mut().expect("derived reply track");
+    for n in &mut generated.notes {
+        let mut active = [false; 12];
+        for guide_note in &support.notes {
+            if guide_note.tick <= n.tick && n.tick < guide_note.tick + guide_note.length {
+                active[usize::from(guide_note.midi % 12)] = true;
+            }
+        }
+        let nearest = (48u8..=72)
+            .filter(|midi| {
+                active[usize::from(midi % 12)]
+                    && pattern.contains(&(i16::from(*midi) - i16::from(tonic)).rem_euclid(12))
+            })
+            .min_by_key(|midi| (midi.abs_diff(n.midi), *midi));
+        if let Some(midi) = nearest {
+            n.midi = midi;
+            guided_notes += 1;
+        } else {
+            unsupported_notes += 1;
+        }
+    }
+    ensure!(
+        guided_notes > 0,
+        "no reply onset has a sounding in-key guide note"
+    );
+    answer.score.validate(RATE)?;
+    Ok(GuidedAnswer {
+        answer,
+        guided_notes,
+        unsupported_notes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,6 +328,42 @@ mod tests {
             .chunks_exact(3)
             .all(|phrase| phrase.last().unwrap().midi % 12 == 9));
         assert!(Style::parse("arbitrary").is_err());
+    }
+
+    #[test]
+    fn guide_cues_only_active_in_scale_notes_without_changing_the_rhythm() {
+        let s = parse_score(include_bytes!("../examples/scores/night-dialogue.json")).unwrap();
+        let guided =
+            derive_with_guide(&s, "Call", "Night bed", 9, Mode::Minor, Style::Mirror).unwrap();
+        assert_eq!((guided.guided_notes, guided.unsupported_notes), (12, 0));
+        assert_eq!(&guided.answer.score.tracks[..2], s.tracks.as_slice());
+        let original = derive(&s, "Call", 9, Mode::Minor).unwrap();
+        let response = &guided.answer.score.tracks[2].notes;
+        for (n, before) in response.iter().zip(&original.score.tracks[2].notes) {
+            assert_eq!(
+                (n.tick, n.length, n.velocity),
+                (before.tick, before.length, before.velocity)
+            );
+            assert!(s.tracks[1].notes.iter().any(|g| g.tick <= n.tick
+                && n.tick < g.tick + g.length
+                && g.midi % 12 == n.midi % 12));
+        }
+        assert_ne!(response, &original.score.tracks[2].notes);
+        let mut partial = s.clone();
+        partial.tracks[1].notes.retain(|n| n.tick == 0);
+        let p = derive_with_guide(&partial, "Call", "Night bed", 9, Mode::Minor, Style::Mirror)
+            .unwrap();
+        assert_eq!((p.guided_notes, p.unsupported_notes), (3, 9));
+        assert_eq!(
+            &p.answer.score.tracks[2].notes[3..],
+            &original.score.tracks[2].notes[3..]
+        );
+        assert!(derive_with_guide(&s, "Call", "Call", 9, Mode::Minor, Style::Mirror).is_err());
+        partial.tracks[1].gain = 0;
+        assert!(
+            derive_with_guide(&partial, "Call", "Night bed", 9, Mode::Minor, Style::Mirror)
+                .is_err()
+        );
     }
 
     #[test]

@@ -290,3 +290,10 @@ In Studio, select a monophonic track and open **Antiphon…**. Set the key and c
 ```sh
 motif-audio answer-melody examples/scores/night-dialogue.json Call 9 minor resolve night-resolve.json
 ```
+
+**Mosaic Anchor** lets a named backing track guide a reply. At each answer onset, it finds the in-key notes actually sounding in that guide and selects the nearest matching pitch class in the reply register. If the guide is resting or has no in-key pitch at that instant, the original reply note is retained. The CLI reports how many notes were supported. It never edits the source, infers chord labels, or promises consonance across later harmony changes. With an active guide, guide tones take precedence over Resolve's unaccompanied tonic ending.
+
+```sh
+motif-audio answer-harmony examples/scores/night-dialogue.json Call "Night bed" 9 minor mirror night-guided.json
+motif-audio render-score night-guided.json night-guided.wav
+```
