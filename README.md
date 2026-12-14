@@ -6,7 +6,7 @@
 
 **A local-AI composition forge for executable music.**
 
-[![Source](https://img.shields.io/badge/source-v8.0.0-a88aff?style=flat-square)](Cargo.toml)
+[![Source](https://img.shields.io/badge/source-v8.1.0-a88aff?style=flat-square)](Cargo.toml)
 [![Release](https://img.shields.io/github/v/release/ShamelesAbyss/MotifAI?style=flat-square&color=64e3f5&label=published%20release)](https://github.com/ShamelesAbyss/MotifAI/releases)
 [![Rust](https://img.shields.io/badge/Rust-native-ffb86b?style=flat-square&logo=rust&logoColor=white)](Cargo.toml)
 [![Ollama](https://img.shields.io/badge/inference-Ollama-a88aff?style=flat-square)](https://ollama.com/)
@@ -23,7 +23,7 @@ MotifAI turns a musical brief and style DNA into executable Strudel JavaScript u
 
 This is not an audio diffusion model, a DAW replacement or a service that trains its own LLM. MotifAI produces editable live-coding scores; Strudel provides the musical runtime.
 
-> **Euphonia / Mosaic (v8.0.0):** [Windows x64 portable ZIP, checksums, and release notes](https://github.com/ShamelesAbyss/MotifAI/releases/tag/v8.0.0). The original terminal workflow and prior releases remain available.
+> **Euphonia / Counterpoint (v8.1.0):** [Windows x64 portable ZIP, checksums, and release notes](https://github.com/ShamelesAbyss/MotifAI/releases/tag/v8.1.0). The original terminal workflow and prior releases remain available.
 
 *Brand illustrations are conceptual artwork, not recorded sound or benchmark telemetry.*
 
@@ -46,7 +46,7 @@ The default model is `qwen2.5-coder:14b`. Choose compatible discovered text-gene
 
 ### Euphonia: native score workbench
 
-On the development branch, run:
+From a source checkout, run:
 
 ```sh
 cargo run --locked --release --features native-studio --bin motif-studio
@@ -55,6 +55,8 @@ cargo run --locked --release --features native-studio --bin motif-studio
 Spectral Desk opens the original **Afterglow** demo in a native piano roll. Edit the score, vary a track, export MIDI, or render a full mix and aligned WAV stems without Ollama or Strudel. Windows can send rendered WAV files to its default audio output directly; the terminal and browser Strudel workflow is unchanged. **Listening Lab** compares four groove takes with measured audio, and the optional **Local Composer** can propose a new score through an installed local Ollama model. **Mosaic** turns prompts into eight-bar arrangements with a developed motif, contrast and return. Click notes to edit them in the piano roll, then open the result in Strudel for live coding. Mosaic Reprise can preview and restore native score snapshots and import a restricted subset of static Strudel notes without executing the imported code. The original terminal workflow is still included. See [Euphonia's engineering ledger](docs/EUPHONIA.md) for precise boundaries. The [CPU comparison](docs/EUPHONIA.md#alpha2-cpu-regression-comparison) measured similar render medians on the same Linux VM and identical PCM output; physical-device performance is not claimed.
 
 <p align="center"><img src="assets/screenshots/motifai-spectral-desk-windows-alpha.png" alt="MotifAI Spectral Desk on Windows with Afterglow in a three-track piano roll" width="100%"/></p>
+
+**Counterpoint adds phrase-level editing and a second voice.** Extract bars without changing the source, shape and compare dynamics, save editable two-phrase Relay sketches, or preview a melodic reply before adding it as its own track. The offline CLI can also guide replies from a backing track. [See the new workflows](docs/EUPHONIA.md#mosaic-scenes-take-a-section-without-losing-the-song).
 
 *Actual Windows capture from the v8.0.0-alpha.1 engineering preview; hosted DirectX 12 software graphics, not a physical GPU benchmark.*
 

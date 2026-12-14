@@ -1,7 +1,7 @@
 name: MotifAI verification
 on:
   push:
-    branches: [main, work/euphonia]
+    branches: [main]
   pull_request:
     branches: [main]
 permissions:
@@ -236,8 +236,15 @@ jobs:
       - name: Assemble Windows package and third-party notices
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          MOTIFAI_STABLE_BUILD: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'fd9b83041e393b79f59c150724985c1cb8e4085f' }}
         run: |
-          python scripts/package_preview.py target/release
+          if ($env:MOTIFAI_STABLE_BUILD -eq "true") {
+            python scripts/package_preview.py target/release --stable
+          } else {
+            python scripts/package_preview.py target/release
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archive = Get-Item euphonia-preview/*.zip
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath extracted-euphonia
       - name: Verify exact studio executable renders and reopens a project
@@ -397,3 +404,104 @@ jobs:
           name: euphonia-windows-x64-preview
           path: euphonia-preview/
           if-no-files-found: error
+  publish-euphonia:
+    name: Publish verified Euphonia v8.1.0
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'fd9b83041e393b79f59c150724985c1cb8e4085f'
+    needs: [locked-baseline, native-studio]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: motifai-euphonia-v8.1.0-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: euphonia-windows-x64-preview
+          path: verified-release
+      - name: Verify exact stable payload and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          if [ "$(python3 -c 'import tomllib;print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')" != 8.1.0 ]; then
+            echo "No publication authorized by this version-specific job."
+            exit 0
+          fi
+          test -f docs/releases/v8.1.0.md
+          (
+            cd verified-release
+            sha256sum --check --strict SHA256SUMS.txt
+            python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          m = pathlib.Path("manifest.json").read_bytes()
+          x = json.loads(m)
+          assert (x["commit"], x["version"], x["status"]) == (os.environ["GITHUB_SHA"], "8.1.0", "stable release")
+          with zipfile.ZipFile("MotifAI-Euphonia-8.1.0-Windows-x64.zip") as z:
+              names = z.namelist()
+              assert len(names) == len(set(names)) and set(names) == set(x["files"]) | {"manifest.json"}
+              assert z.read("manifest.json") == m
+              for name, digest in x["files"].items():
+                  assert hashlib.sha256(z.read(name)).hexdigest() == digest, name
+          PY
+          )
+          if ! gh release view v8.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if git ls-remote --exit-code origin refs/tags/v8.1.0 >/dev/null; then
+              echo "::error::A release tag exists without a release; refusing to overwrite."
+              exit 1
+            else
+              test "$?" = 2
+            fi
+            gh release create v8.1.0 verified-release/MotifAI-Euphonia-8.1.0-Windows-x64.zip verified-release/SHA256SUMS.txt verified-release/manifest.json \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'v8.1.0 | Euphonia · Counterpoint' \
+              --notes-file docs/releases/v8.1.0.md --draft
+          fi
+          test "$(gh release view v8.1.0 --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          gh release download v8.1.0 --repo "$GITHUB_REPOSITORY" --pattern '*' --dir uploaded-release
+          for path in verified-release/*; do
+            cmp "$path" "uploaded-release/${path##*/}"
+          done
+          if [ "$(gh release view v8.1.0 --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit v8.1.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v8.1.0
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v8.1.0" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Retire verified merged branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open" --jq '.[].number' | wc -l)" -eq 0
+          leases=()
+          deletes=()
+          while read -r short saved; do
+            ref=refs/heads/$short
+            actual="$(git ls-remote origin "$ref" | cut -f1)"
+            [ -n "$actual" ] || continue
+            test "$saved" = "$actual"
+            git merge-base --is-ancestor "$saved" "$GITHUB_SHA"
+            leases+=("--force-with-lease=$ref:$saved")
+            deletes+=(":$ref")
+          done <<'BRANCHES'
+          work/antiphon-studio d7eda6644698d3d32bf40ed229ca9112570b9e02
+          work/mosaic-ab 033653ee294d6d1add7e80cc8986eb12707e99a9
+          work/mosaic-anchor fd9b83041e393b79f59c150724985c1cb8e4085f
+          work/mosaic-antiphon e2e8315cf1684d8f7cd4bc7804a39336d85cd93d
+          work/mosaic-arc 07b1b84e50e29480618a1aae6ac6b75d247357ff
+          work/mosaic-relay c22c3821173cf10361ac529d6120dcaacc1cb3d0
+          work/mosaic-scenes 92ea784cf69cadc435dee0ef65af901db18d1247
+          work/mosaic-voices 1dc2215d657dd445827748f2bade8b8e09899ceb
+          work/relay-sketch a2cbd7ad7fb2d628dc9b2e8b7894c61fadde17e9
+          BRANCHES
+          if [ "${#deletes[@]}" -ne 0 ]; then
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --atomic "${leases[@]}" origin "${deletes[@]}"
+          fi
+          test "$(git ls-remote --heads origin | cut -f2)" = refs/heads/main
